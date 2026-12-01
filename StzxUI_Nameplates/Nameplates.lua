@@ -8,10 +8,12 @@
 -- and raids): those keep Blizzard's look. Your own personal resource bar is
 -- left alone too.
 --
--- Your debuffs: in a fight the game won't tell addons a unit's auras, so
--- by default StzxUI shows Blizzard's own debuff row (Blizzard's code may
--- read them) above the StzxUI plate, restyled square with a thin border.
--- StzxUI's own icons are still an option; they only fill in out of combat.
+-- Auras: in a fight the game won't tell addons a unit's auras. By default
+-- each plate gets an aura row the game fills in itself (Containers.lua):
+-- crowd control, your debuffs and purgeable buffs, in StzxUI's look, in
+-- fights too. On a client without those, Blizzard's own debuff row shows
+-- instead (Blizzard's code may read auras), restyled square with a thin
+-- border. StzxUI's own icons are still an option; out of combat only.
 --
 -- Settings: StzxUI > Nameplates. /stzx test shows three pretend plates.
 
@@ -29,7 +31,12 @@ local Nameplates = StzxUI:NewModule("Nameplates", ADDON_NAME, {
 	castBar = true,
 	castHeight = 10,
 	debuffs = true,         -- your debuffs on enemies
-	debuffSource = "BLIZZARD", -- BLIZZARD (works in fights) or STZXUI (StzxUI's icons; out of fights only)
+	showCC = true,          -- crowd control on a unit (anyone's), in the aura row
+	showPurgeable = true,   -- buffs on enemies you can purge, dispel or soothe, in the aura row
+	-- CONTAINER: the game fills StzxUI's aura row (works in fights)
+	-- BLIZZARD:  Blizzard's own debuff row, restyled (works in fights)
+	-- STZXUI:    StzxUI's own icons (out of fights only)
+	debuffSource = "CONTAINER",
 	objects = "HIDE",       -- plates on objects (logs, chairs, quest items): HIDE or NAME (name only)
 	friendlyNameOnly = true, -- friendly players and NPCs: just their name
 	maxDebuffs = 5,
@@ -39,7 +46,7 @@ local Nameplates = StzxUI:NewModule("Nameplates", ADDON_NAME, {
 	aggro = true,           -- red edge when the mob is attacking you
 }, {
 	title = "Nameplates",
-	description = "Clear target highlight, cast bars that show what you can interrupt, your debuffs on enemies.",
+	description = "Clear target highlight, cast bars that show what you can interrupt, debuffs, crowd control and purgeable buffs.",
 })
 
 function ns.db() return Nameplates.db end
@@ -55,16 +62,24 @@ hidden:Hide()
 -- Blizzard's plate: invisible, but left in place
 ---------------------------------------------------------------------------
 
+-- Where aura icons come from right now: the setting, except that the aura
+-- row falls back to Blizzard's row on a client that can't make one.
+function ns.DebuffSource()
+	local source = Nameplates.db.debuffSource
+	if source == "CONTAINER" and not ns.ContainersAvailable() then return "BLIZZARD" end
+	return source
+end
+
 -- Blizzard's debuff row: visible on its own (ignoring the invisible plate)
 -- when it's the debuff source, invisible with the rest otherwise.
 local function ApplyDebuffSource(uf)
 	local auras = uf.AurasFrame
 	if not (auras and auras.SetIgnoreParentAlpha) then return end
 	local db = Nameplates.db
-	auras:SetIgnoreParentAlpha(parked[uf] ~= nil and db.debuffs and db.debuffSource == "BLIZZARD")
+	auras:SetIgnoreParentAlpha(parked[uf] ~= nil and db.debuffs and ns.DebuffSource() == "BLIZZARD")
 end
 ns.UsesBlizzardDebuffs = function()
-	return Nameplates.db.debuffSource == "BLIZZARD"
+	return ns.DebuffSource() == "BLIZZARD"
 end
 
 -- Children kept: the widget container (quest/objective widgets), the
@@ -195,12 +210,23 @@ function ns.ApplyPlateMode(p)
 	local nameOnly = p.isObject or (friendly and db.friendlyNameOnly)
 	ns.SetNameOnly(p, nameOnly and true or false)
 	p:SetShown(not (p.isObject and db.objects == "HIDE"))
+	ns.UpdateAuraRow(p)
+end
+
+-- The game-filled aura row: on for real plates when it's the source.
+function ns.UpdateAuraRow(p)
+	if p.unit and ns.DebuffSource() == "CONTAINER" then
+		ns.AttachContainer(p)
+	else
+		ns.DetachContainer(p)
+	end
 end
 
 local function Removed(unit)
 	local p = plates[unit]
 	if not p then return end
 	plates[unit] = nil
+	ns.DetachContainer(p)
 	p.unit = nil
 	p.cast.casting = false
 	p.cast:Hide()
@@ -208,6 +234,7 @@ local function Removed(unit)
 end
 
 function Nameplates:RefreshAll()
+	if ns.DebuffSource() == "CONTAINER" then ns.ResizeContainerButtons() end
 	for nameplate in pairs(platesOf) do
 		if nameplate.UnitFrame then ApplyDebuffSource(nameplate.UnitFrame) end
 	end
@@ -265,8 +292,13 @@ events:SetScript("OnEvent", function(_, event, unit)
 		if p then UNIT_EVENTS[event](p) end
 	elseif ALL_EVENTS[event] then
 		for _, p in pairs(plates) do ALL_EVENTS[event](p) end
+		-- A new icon size picked mid-fight reaches the aura rows now.
+		if event == "PLAYER_REGEN_ENABLED" then ns.ContainerFightEnded() end
 	end
 end)
+
+-- The aura row failed to build (Containers.lua): redraw with Blizzard's row.
+function ns.FallBack() Nameplates:RefreshAll() end
 
 ---------------------------------------------------------------------------
 -- /stzx auras: what the game tells StzxUI about your debuffs (to track down
@@ -298,6 +330,10 @@ StzxUI.slashCommands.auras = {
 		local secret = C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret()
 		StzxUI:Say(("in combat: %s, aura details hidden: %s"):format(
 			InCombatLockdown() and "yes" or "no", secret and "yes" or "no"))
+		StzxUI:Say(("aura rows the game fills in: %s; nameplate icons from: %s"):format(
+			ns.ContainersAvailable() and "available" or "not on this client",
+			({ CONTAINER = "StzxUI's aura row", BLIZZARD = "Blizzard's debuff row", STZXUI = "StzxUI's own icons" })[ns.DebuffSource()]
+				or tostring(ns.DebuffSource())))
 		Report("you", "player")
 		if UnitExists("target") then Report("target", "target") end
 		if UnitExists("party1") then Report("party1", "party1") end
@@ -421,14 +457,21 @@ function Nameplates:OnInitialize()
 		{ { "HIDE", "No plate" }, { "NAME", "Name only" } }, Refresh)
 	StzxUI:AddCheckbox(page, self, "friendlyNameOnly", "Friendly players and NPCs: just their name",
 		"No health bar on friendly plates; players' names in their class colour.", Refresh)
-	StzxUI:AddCheckbox(page, self, "debuffs", "My debuffs on enemies", nil, Refresh)
-	StzxUI:AddDropdown(page, self, "debuffSource", "Debuff icons",
-		"In a fight the game won't tell addons a unit's auras. Blizzard's icons (restyled to StzxUI's look) "
-		.. "keep working; StzxUI's own icons only fill in out of combat.",
-		{ { "BLIZZARD", "Blizzard's, StzxUI look (work in fights)" }, { "STZXUI", "StzxUI's (out of fights only)" } },
+	StzxUI:AddDropdown(page, self, "debuffSource", "Aura icons",
+		"In a fight the game won't tell addons a unit's auras. StzxUI's aura row is filled in by the game itself, "
+		.. "so it works in fights (if this client can't make one, Blizzard's row shows instead). "
+		.. "Blizzard's row shows your debuffs only. StzxUI's own icons only fill in out of combat.",
+		{ { "CONTAINER", "StzxUI's aura row (works in fights)" }, { "BLIZZARD", "Blizzard's debuffs, StzxUI look (work in fights)" },
+			{ "STZXUI", "StzxUI's own icons (out of fights only)" } },
 		Refresh)
-	StzxUI:AddSlider(page, self, "maxDebuffs", "Debuffs shown", "StzxUI's own icons only.", 1, 8, 1, nil, Refresh)
-	StzxUI:AddSlider(page, self, "debuffSize", "Debuff size", "StzxUI's own icons only.", 12, 32, 1, nil, Refresh)
+	StzxUI:AddCheckbox(page, self, "debuffs", "My debuffs on enemies", nil, Refresh)
+	StzxUI:AddCheckbox(page, self, "showCC", "Crowd control (sheep, stuns, fears)",
+		"Anyone's, shown first in the row. StzxUI's aura row only.", Refresh)
+	StzxUI:AddCheckbox(page, self, "showPurgeable", "Buffs I can purge, dispel or soothe",
+		"On enemies, shown last in the row (enrages count). StzxUI's aura row only.", Refresh)
+	StzxUI:AddSlider(page, self, "maxDebuffs", "My debuffs shown", "Not Blizzard's row.", 1, 8, 1, nil, Refresh)
+	StzxUI:AddSlider(page, self, "debuffSize", "Aura icon size",
+		"Not Blizzard's row. Changed in a fight, the aura row catches up when the fight ends.", 12, 32, 1, nil, Refresh)
 	StzxUI:AddButton(page, "Test plates", "Show / hide", function() StzxUI:ToggleTestMode() end,
 		"Three pretend plates in the middle of the screen, drawn with these settings. /stzx test does the same.")
 end

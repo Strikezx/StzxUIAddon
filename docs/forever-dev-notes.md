@@ -36,6 +36,19 @@ Things the game client does that matter for StzxUI. Recheck after each patch.
 | Aura swipe | plain: `cooldown:SetCooldown(exp - dur, dur)`; secret: `cooldown:SetCooldownFromDurationObject(C_UnitAuras.GetAuraDuration(unit, aura.auraInstanceID))` (in `pcall`) | duration object, no addon maths |
 | Aura stacks | `C_UnitAuras.GetAuraApplicationDisplayCount(unit, id, 2, 99)` into `SetText` | returns the game's own text |
 
+## Aura rows the game fills in (aura containers, Forever 1.60.1 / patch 12.1)
+
+In a fight the game refuses addons `GetUnitAuras` outright, even for your own target. Blizzard's answer is the aura container (`Interface/AddOns/Blizzard_AuraContainer` in the `forever` branch of wow-ui-source): the addon sets it up, the game fills it. StzxUI uses it for nameplates (`StzxUI_Nameplates/Containers.lua`).
+
+- Make one: `CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate")`. Check first with `C_XMLUtil.GetTemplateInfo("CustomAuraContainerTemplate")`.
+- `container:SetUnit(unit)`, `container:SetEnabled(bool)` (off = no events), `container:UpdateAllAuras()`.
+- Groups: `container:AddAuraGroup(key, filterString, { maxFrameCount, initializeFrame, candidateFilters, sortMethod, sortDirection, layout = { elementSpacing, groupSpacing, layoutIndex, ... } })`; later `SetAuraGroupFilterString / SetAuraGroupMaxFrameCount / SetAuraGroupEnabled(key, ...)`. One-aura slots (for a glow or a "big defensive" icon): `AddAuraSlot(key, filterString, options)`, anchored by hand.
+- Filter words (`AuraUtil.AuraFilters`): HELPFUL, HARMFUL, PLAYER, RAID, CANCELABLE, INCLUDE_NAME_PLATE_ONLY, EXTERNAL_DEFENSIVE, CROWD_CONTROL, RAID_IN_COMBAT, RAID_PLAYER_DISPELLABLE, BIG_DEFENSIVE, IMPORTANT, DISPELLABLE. A leading `!` negates (not INCLUDE_NAME_PLATE_ONLY).
+- `candidateFilters`: `includeSpellIDs` / `excludeSpellIDs` (only matched for buffs on friendly units and debuffs on enemies), `includeDispelTypes`, `maxDuration`, booleans such as `isFromPlayerOrPlayerPet`, `isStealable`, `nameplateShowPersonal`, `isBossAura`.
+- Layout: the container sizes itself; `SetFlowLayoutAnchorPoint("BOTTOMLEFT")`, `SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, .Up)`, `SetFlowLayoutMaximumLineSize(n)`. Don't anchor other frames to a container (its size is secret).
+- Buttons arrive blank, 10 per group up front. In `initializeFrame(button)` make your own textures, cooldown and font strings as children of the button and hand them over: `SetIcon(tex)`, `SetDurationCooldown(cd)`, `SetDurationText(fs)`, `SetApplicationCount(fs)`, `AddDispelTypeTexture(tex, { style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset, ... })` (PreserveAsset tints your texture by debuff type).
+- After `initializeFrame` the game locks tainted code out of the buttons while auras are secret (`DenyTaintedAccessWhenAurasAreSecret`): resize or restyle them only out of combat.
+
 `UnitHealth` and `UnitHealthPercent` are marked `SecretReturns`; `UnitHealthMax`, `UnitPower`, `UnitCastingInfo` turn secret only in restricted situations. `StatusBar:SetTimerDuration` does **not** accept secret arguments from addons.
 
 ## Forever-specific quirks found in other addons' notes

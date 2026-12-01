@@ -12,7 +12,7 @@
 local StzxUI = _G.StzxUI
 local Plain = StzxUI.Plain
 
-local DB_VERSION = 3
+local DB_VERSION = 4
 local DEFAULT_PROFILE = "Default"
 local EXPORT_PREFIX = "!STZX1!"
 local MAX_NAME_LENGTH = 32
@@ -99,6 +99,16 @@ function StzxUI:LoadProfiles()
 					if type(f) == "table" and f.auraSize == sizes[1] then f.auraSize = sizes[2] end
 				end
 			end
+		end
+	end
+	-- Version 4: nameplates move to the aura row the game fills in (works in
+	-- fights, shows crowd control and purgeable buffs too). Profiles that had
+	-- Blizzard's debuff row (the old default) switch; a client without aura
+	-- rows still shows Blizzard's row. StzxUI's own icons, if picked, stay.
+	if (tonumber(db.version) or 0) < 4 then
+		for _, data in pairs(db.profiles) do
+			local plates = type(data) == "table" and type(data.modules) == "table" and data.modules.Nameplates
+			if type(plates) == "table" and plates.debuffSource == "BLIZZARD" then plates.debuffSource = "CONTAINER" end
 		end
 	end
 	db.version = DB_VERSION

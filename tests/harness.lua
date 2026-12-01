@@ -294,7 +294,7 @@ local NOOPS = { "SetFrameStrata", "SetToplevel", "SetClampedToScreen", "SetMovab
 	"RegisterForDrag", "RegisterForClicks", "SetDontSavePosition", "SetSwipeColor",
 	"SetJustifyH", "SetShadowOffset", "SetAutoFocus", "SetMaxLetters", "SetMultiLine", "SetFontObject",
 	"SetScrollChild", "SetOwner", "AddLine", "ClearLines", "SetSpellByID", "SetItemByID", "SetShadowColor", "SetWordWrap",
-	"SetStatusBarTexture", "EnableMouseWheel", "SetUnit", "SetReverse", "SetDrawEdge" }
+	"SetStatusBarTexture", "EnableMouseWheel", "SetUnit", "SetReverse", "SetDrawEdge", "SetDrawBling", "SetHideCountdownNumbers" }
 for _, m in ipairs(NOOPS) do Frame[m] = function() end end
 
 local function Fire(event, ...)
@@ -1018,7 +1018,7 @@ local CHAR = "Strikezx Kincrag - Testrealm"
 -- 1. Upgrade from the first release's saved settings
 ---------------------------------------------------------------------------
 StartGame({ core = { chatMessages = false }, modules = { Social = { thankMode = "WHISPER", thankCooldown = 7 } } })
-check(StzxUIDB.version == 3, "saved settings upgraded to version 3")
+check(StzxUIDB.version == 4, "saved settings upgraded to version 4")
 do
 	local saved = StzxUIDB
 	StzxUIDB = { version = 2, core = {}, profiles = { Default = { modules = { UnitFrames = {
@@ -2886,6 +2886,149 @@ SlashCmdList.STZXUI("test")
 check(not th.shown, "...hidden again")
 nameplates, auraState.nameplate1 = {}, nil
 for i = 1, 4 do units["nameplate" .. i], unitState["nameplate" .. i] = nil, nil end
+
+-- The aura row the game fills in (Blizzard's 12.1 aura containers). A fake
+-- container records what StzxUI asks of it; like the real one, each group
+-- makes 10 blank buttons up front and has StzxUI dress them.
+do
+	local made = {}
+	local failNext = false
+	local function FakeContainer(parent)
+		if failNext then failNext = false error("no aura containers today") end
+		local c = NewFrame("Frame", nil, parent)
+		c.groups, c.order, c.enabled = {}, {}, true
+		function c:SetEnabled(on) self.enabled = on end
+		function c:SetUnit(u) self.unitToken = u end
+		function c:SetFlowLayoutAnchorPoint(a) self.flowAnchor = a end
+		function c:SetFlowLayoutGrowthDirection(h, v) self.growth = { h, v } end
+		function c:AddAuraGroup(key, filter, opts)
+			local g = { filter = filter, max = opts.maxFrameCount, enabled = true, layout = opts.layout, buttons = {} }
+			for i = 1, 10 do
+				local b = NewFrame("Button", nil, c)
+				b.mouseEnabled = true
+				for _, m in ipairs({ "SetIcon", "SetDurationCooldown", "SetDurationText", "SetApplicationCount" }) do
+					b[m] = function(self, obj) self.given = self.given or {}; self.given[m] = obj end
+				end
+				function b:AddDispelTypeTexture(t, o) self.dispel = { texture = t, options = o } end
+				opts.initializeFrame(b)
+				g.buttons[i] = b
+			end
+			self.groups[key] = g
+			table.insert(self.order, key)
+		end
+		function c:SetAuraGroupFilterString(k, f) self.groups[k].filter = f end
+		function c:SetAuraGroupMaxFrameCount(k, n) self.groups[k].max = n end
+		function c:SetAuraGroupEnabled(k, on) self.groups[k].enabled = on end
+		made[#made + 1] = c
+		return c
+	end
+	-- Saved settings from before: Blizzard's debuff row (the old default).
+	StartGame({ version = 3, profiles = { Default = { modules = { Nameplates = { debuffSource = "BLIZZARD" } } } } },
+		function()
+			C_XMLUtil = { GetTemplateInfo = function(name) if name == "CustomAuraContainerTemplate" then return {} end end }
+			AuraContainerSortMethod = { Default = 0 }
+			Enum = Enum or {}
+			Enum.CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 }
+			AnchorUtil = { FlowDirection = { Left = -1, Right = 1, Up = 1, Down = -1 } }
+			local realCreate = CreateFrame
+			CreateFrame = function(kind, name, parent, template)
+				if kind == "AuraContainer" then
+					assert(template == "CustomAuraContainerTemplate", "aura containers need Blizzard's template")
+					return FakeContainer(parent)
+				end
+				return realCreate(kind, name, parent, template)
+			end
+		end)
+	local NP2 = StzxUI:GetModule("Nameplates")
+	check(NP2.db.debuffSource == "CONTAINER", "saved settings: Blizzard's debuff row moves to StzxUI's aura row")
+
+	local np = BlizzardPlate("nameplate1")
+	units.nameplate1 = { name = "Defias Pillager" }
+	unitState.nameplate1 = { hp = 300, hpMax = 400, reaction = 2, level = 18, attackable = true }
+	local asked = 0
+	local realGet = C_UnitAuras.GetUnitAuras
+	C_UnitAuras.GetUnitAuras = function(...) asked = asked + 1 return realGet(...) end
+	Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+	Fire("UNIT_AURA", "nameplate1")
+	local p = PlateOf(np)
+	local row = p and p.auraRow
+	check(row and #made == 1 and row.parent == p and row.unitToken == "nameplate1" and row.enabled and row.shown,
+		"each plate gets an aura row for its unit, on")
+	check(asked == 0 and not p.debuffs[1].shown, "...and StzxUI never asks the game for auras itself")
+	check(np.UnitFrame.AurasFrame.ignoreParentAlpha == false, "Blizzard's debuff row hidden with its plate (no doubles)")
+	check(table.concat(row.order, ",") == "cc,mine,purge" and row.groups.cc.filter == "HARMFUL|CROWD_CONTROL"
+		and row.groups.mine.filter == "HARMFUL|PLAYER|!CROWD_CONTROL" and row.groups.purge.filter == "HELPFUL|RAID_PLAYER_DISPELLABLE",
+		"three groups, left to right: crowd control, my debuffs (sheep shown once), purgeable buffs")
+	check(row.groups.mine.max == 5 and row.groups.cc.max == 2 and row.groups.purge.max == 2
+		and row.groups.cc.enabled and row.groups.mine.enabled and row.groups.purge.enabled, "counts, all on for an enemy")
+	check(row.points[1].point == "BOTTOM" and row.points[1].rel == p.health and row.points[1].y == 20
+		and row.flowAnchor == "BOTTOMLEFT" and row.growth[1] == 1, "centred above the name, growing right")
+	local b = row.groups.mine.buttons[1]
+	check(b.mouseEnabled == false and b.w == 20 and b.given.SetIcon and b.given.SetDurationCooldown
+		and b.given.SetDurationText and b.given.SetApplicationCount and b.dispel.options.style == 3
+		and b.dispel.options.showWithoutDispelType, "buttons dressed in StzxUI's look and handed to the game; never block clicks")
+	check(b.given.SetIcon.texCoord[1] == 0.08 and b.stzxTimer.font.size == 8 and b.stzxCount.font.size == 7,
+		"...cropped icon, numbers sized to the icon")
+
+	-- Settings reach the row.
+	log.settings.STZXUI_NAMEPLATES_SHOWCC:SetValue(false)
+	check(not row.groups.cc.enabled and row.groups.mine.filter == "HARMFUL|PLAYER", "crowd control off: your sheep back in your debuffs")
+	log.settings.STZXUI_NAMEPLATES_SHOWCC:SetValue(true)
+	log.settings.STZXUI_NAMEPLATES_MAXDEBUFFS:SetValue(3)
+	check(row.groups.mine.max == 3, "my debuffs shown: count follows the slider")
+	-- A new size waits for the fight to end (the game locks the buttons then).
+	aurasSecret = true
+	log.settings.STZXUI_NAMEPLATES_DEBUFFSIZE:SetValue(26)
+	check(b.w == 20, "icon size changed in a fight: buttons left alone")
+	aurasSecret = false
+	Fire("PLAYER_REGEN_ENABLED")
+	check(b.w == 26 and b.stzxTimer.font.size == 10, "...resized when it ends")
+
+	-- Friendly and name-only plates.
+	local npF = BlizzardPlate("nameplate2")
+	units.nameplate2 = { name = "Guard Thomas" }
+	unitState.nameplate2 = { hp = 100, hpMax = 100, reaction = 5, level = 30, friendly = true }
+	Fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+	local pF = PlateOf(npF)
+	check(not (pF.auraRow and pF.auraRow.enabled), "name-only friendly plates: no aura row")
+	log.settings.STZXUI_NAMEPLATES_FRIENDLYNAMEONLY:SetValue(false)
+	check(pF.auraRow and pF.auraRow.enabled and not pF.auraRow.groups.purge.enabled,
+		"full friendly plates get one, without purgeable buffs (only enemies)")
+	log.settings.STZXUI_NAMEPLATES_FRIENDLYNAMEONLY:SetValue(true)
+
+	-- Plates come and go; the row stays with its plate.
+	Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+	check(not row.enabled and not row.shown, "plate gone: its row stops")
+	Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+	check(p.auraRow == row and row.enabled and #made == 2, "back again: the same row, not a new one")
+
+	-- Other sources.
+	log.settings.STZXUI_NAMEPLATES_DEBUFFSOURCE:SetValue("BLIZZARD")
+	check(not row.enabled and np.UnitFrame.AurasFrame.ignoreParentAlpha == true, "Blizzard's row picked: StzxUI's row off")
+	log.settings.STZXUI_NAMEPLATES_DEBUFFSOURCE:SetValue("CONTAINER")
+	check(row.enabled, "...and back")
+	log.prints = {}
+	SlashCmdList.STZXUI("auras")
+	check(table.concat(log.prints, "\n"):find("aura rows the game fills in: available; nameplate icons from: StzxUI's aura row", 1, true),
+		"/stzx auras says the aura row is in use")
+
+	-- If building a row ever fails in game: say so once, use Blizzard's row.
+	local npX = BlizzardPlate("nameplate3")
+	units.nameplate3 = { name = "Murloc Raider" }
+	unitState.nameplate3 = { hp = 100, hpMax = 100, reaction = 2, level = 12, attackable = true }
+	failNext = true
+	log.prints = {}
+	Fire("NAME_PLATE_UNIT_ADDED", "nameplate3")
+	check(lastPrint():find("aura rows unavailable", 1, true) and not PlateOf(npX).auraRow
+		and npX.UnitFrame.AurasFrame.ignoreParentAlpha == true and np.UnitFrame.AurasFrame.ignoreParentAlpha == true
+		and not row.enabled, "a row that can't be built: says so, every plate falls back to Blizzard's debuff row")
+
+	C_UnitAuras.GetUnitAuras = realGet
+	C_XMLUtil, AuraContainerSortMethod, AnchorUtil = nil, nil, nil
+	Enum.CustomAuraButtonDispelTypeTextureStyle = nil
+	nameplates = {}
+	for i = 1, 3 do units["nameplate" .. i], unitState["nameplate" .. i] = nil, nil end
+end
 
 ---------------------------------------------------------------------------
 -- 27. Blizzard frames in move mode
