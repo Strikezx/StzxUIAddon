@@ -4521,6 +4521,23 @@ end)()
 	check(_G.StzxUIWelcome == nil, "...login splash has its own switch")
 	SlashCmdList.STZXUI("splash")
 	check(_G.StzxUIWelcome:IsShown(), ".../stzx splash still works with login off")
+	-- The three cards are real buttons: each closes the splash and does
+	-- its job (settings / move mode / skins), instead of being dead art.
+	f = _G.StzxUIWelcome
+	check(#f.cardList == 3 and f.cardList[1].top.text == "/stzx"
+		and f.cardList[2].top.text == "/stzx move" and f.cardList[3].top.text == "/stzx skins",
+		"...the three command cards are buttons on the splash")
+	f.cardList[1]:Click("LeftButton")
+	check(not f:IsShown() and _G.StzxUIOptions and _G.StzxUIOptions:IsShown(),
+		"...the settings card closes the splash and opens StzxUI's options")
+	_G.StzxUIOptions:Hide()
+	SlashCmdList.STZXUI("splash") -- again
+	f.cardList[2]:Click("LeftButton")
+	check(not f:IsShown() and StzxUI.moveMode, "...the layout card enters move mode")
+	StzxUI:ExitMoveMode()
+	SlashCmdList.STZXUI("splash") -- again
+	f.cardList[3]:Click("LeftButton")
+	check(not f:IsShown(), "...the Blizzard-UI card runs /stzx skins (and closes)")
 end)()
 
 ;(function() -- Threat: the box on the target frame, the fight check, /stzx threat
