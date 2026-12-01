@@ -12,6 +12,8 @@
 --   Bags         free bag slots
 --   Durability   your most worn item's durability, yellow then red as it drops
 --   Stats        "60 fps  42 ms  14:05"; its tooltip lists addon memory use
+--   Rares        "Rares 3": the rares found in this zone (Rare Alerts); hover for the
+--                list, click for a menu that targets one (RareList.lua)
 -- Plus a thin XP bar along the bottom of the info bar (rested XP shown lighter).
 -- One "Text size" slider sizes them all, in the bar or not.
 --
@@ -36,6 +38,7 @@ local Info = StzxUI:NewModule("Info", ADDON_NAME, {
 	showLayer = false,    -- which server layer you're on (read from creatures nearby)
 	showHearth = true,
 	travelMenu = true,    -- click the hearthstone readout: travel menu (Travel.lua)
+	showRares = true,     -- the rares found in this zone (needs Rare Alerts; RareList.lua)
 	topBar = true,        -- readouts sit in the info bar
 	barLength = 100,      -- % of the screen's width
 	barStats = "RIGHT",   -- where each readout sits in the bar: LEFT, CENTER, RIGHT
@@ -46,6 +49,7 @@ local Info = StzxUI:NewModule("Info", ADDON_NAME, {
 	barBags = "RIGHT",
 	barDurability = "RIGHT",
 	barLayer = "CENTER",
+	barRares = "LEFT",
 	textSize = 13,
 }, {
 	title = "Info",
@@ -561,6 +565,10 @@ local READOUTS = {
 	{ id = "stats", frameName = "StzxUIInfoStats", mover = "InfoStats", label = "Info: stats",
 		show = "showStats", place = "barStats", width = function() return Info.db.statsClock and 12.5 or 8 end,
 		free = 170, every = 1, update = UpdateStats, tooltip = StatsTooltip },
+	{ id = "rares", frameName = "StzxUIInfoRares", mover = "InfoRares", label = "Info: rares",
+		show = "showRares", place = "barRares", width = 7.5, free = 110, every = 30,
+		update = function(frame) frame.text:SetText("") end, -- filled in by RareList.lua
+		available = function() return false end },
 }
 Info.READOUTS = READOUTS
 
@@ -791,6 +799,12 @@ function Info:OnInitialize()
 		"Busy zones are split into copies (layers). Read from the creatures around you (target or mouse over one); "
 		.. "the number changes when you move to another layer. Showing only: it can't switch layers.", Refresh)
 	StzxUI:AddDropdown(page, self, "barLayer", "Place in the bar", nil, SIDES, Refresh)
+	StzxUI:AddHeader(page, "Rares")
+	StzxUI:AddCheckbox(page, self, "showRares", "Show the rares found in this zone",
+		"How many rares Rare Alerts has found in the zone you're in (green when one was seen in the last 5 minutes). "
+		.. "Hover for the list; click for a menu: click a rare to target it, right-click for a map waypoint. "
+		.. "Needs the Rare Alerts section on.", Refresh)
+	StzxUI:AddDropdown(page, self, "barRares", "Place in the bar", nil, SIDES, Refresh)
 	StzxUI:AddHeader(page, "Stats")
 	StzxUI:AddCheckbox(page, self, "showStats", "Show FPS and latency",
 		"Frame rate and the higher of your home/world latency.", Refresh)

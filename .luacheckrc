@@ -15,7 +15,7 @@ ignore = {
 
 -- Globals StzxUI creates
 globals = {
-	"StzxUIBattlegroundsDB", "StzxUIWorldPvPDB",
+	"StzxUIBattlegroundsDB", "StzxUIWorldPvPDB", "StzxUIRaresDB", "StzxUIRarePinMixin",
 	"StzxUI",
 	"StzxUIDB", "StzxUIRunsDB", "StzxUISocialDB", "StzxUIFishingDB", "StzxUIInventoryDB",
 	"SlashCmdList",
@@ -25,6 +25,9 @@ globals = {
 
 -- Game globals StzxUI reads (add new ones here as modules grow)
 read_globals = {
+	-- Rares: macros, world map pins, waypoints
+	"GetMacroIndexByName", "GetMacroInfo", "EditMacro", "CreateMacro", "UiMapPoint", "C_SuperTrack", "WorldMapFrame",
+	"MapCanvasDataProviderMixin", "MapCanvasPinMixin", "Mixin", "CreateFromMixins",
 	-- Lua / client helpers
 	"C_GossipInfo", "C_Minimap", "C_SkillInfo", "C_Spell", "C_SpellBook", "CanGuildBankRepair", "CanMerchantRepair",
 	"GetCVarBool", "C_CurrencyInfo", "GetMoneyString", "GetThreatStatusColor", "UnitThreatPercentageOfLead", "UnitAffectingCombat", "GetInventoryItemCount", "GetItemInfo", "GetNumGroupMembers",

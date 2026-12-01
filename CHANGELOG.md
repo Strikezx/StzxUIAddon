@@ -23,6 +23,13 @@
 - Layer readout: reads nameplates by their unit names (the old way found none).
 
 ### Added
+- Rare Alerts: StzxUI remembers each rare it spots, per zone, for all your characters (name, level, when you last saw it, where you were). The list feeds:
+  - a **StzxRares** character macro, kept filled with `/targetexact` for each rare found in the zone you're in (newest last). Put it on a bar: one press targets whichever is near and, if you like, puts a green triangle on it (it clears your target first, so it never marks the wrong thing). Macros can't be edited in a fight, so changes wait for it to end. Addons can't mark mobs themselves any more (SetRaidTarget is protected since Midnight's rules), but a macro you press can.
+  - **map pins** on the world map for the zone you're in only (gold for rares, orange for rare elites, faded after an hour). Hover for details; click for a map waypoint.
+  - a **Rares** readout in the info bar ("Rares 3", green when one was just seen): hover for the list, click for a menu (click a rare to target it, right-click for a waypoint; out of combat).
+  - `/stzx rares` lists this zone's rares; `/stzx rares forget` (or the button on the Rare Alerts page) clears them.
+- Rare Alerts: when the game hides a rare's name in a fight, a nameless "A rare is nearby!" warning, then the full warning (and the list entry) once the fight ends.
+- Nameplates: a gently pulsing glow round living rares and rare elites (gold, green, silver or your accent), in fights too; gone when it dies. The third test plate shows it.
 - Nameplates: an aura row the game fills in itself, so it works in fights. Above each enemy's name, left to right: crowd control (anyone's sheep, stuns, fears), your own debuffs, and buffs you can purge, dispel or soothe (enrages count). Square StzxUI icons with a 1-pixel edge coloured by debuff type, a swipe, time left and stacks. Each part has its own switch; "My debuffs shown" and "Aura icon size" apply. It replaces Blizzard's debuff row as the default (your profile moves over unless you'd picked StzxUI's own icons); on a client without aura rows, Blizzard's row shows as before. `/stzx auras` says which is in use.
 - Profiles page: "Starter layouts". Strikezx's StzxUI layout (one click: added as a new profile and switched to, nothing of yours changed, click-cast spells left empty) and Strikezx's EditMode layout (a copy box with the steps for Blizzard's own Edit Mode Import). Made on a 2560x1440 screen.
 - Send Mail: the "Recent" and "My characters" list now sits in StzxUI's box (accent edges all round, a line under each heading, the palette's dark fill).

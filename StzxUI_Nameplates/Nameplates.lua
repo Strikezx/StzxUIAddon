@@ -15,6 +15,10 @@
 -- instead (Blizzard's code may read auras), restyled square with a thin
 -- border. StzxUI's own icons are still an option; out of combat only.
 --
+-- Rares and rare elites get a gently pulsing glow round their plate (works
+-- in fights: the game doesn't hide whether a mob is rare), so you can find
+-- one once the fight's done.
+--
 -- Settings: StzxUI > Nameplates. /stzx test shows three pretend plates.
 
 local ADDON_NAME, ns = ...
@@ -44,6 +48,8 @@ local Nameplates = StzxUI:NewModule("Nameplates", ADDON_NAME, {
 	targetOutline = true,
 	fadeOthers = 70,        -- other plates' opacity (%) while you have a target; 100 = no fading
 	aggro = true,           -- red edge when the mob is attacking you
+	rareGlow = true,        -- a pulsing glow round rares' plates (works in fights)
+	rareGlowColour = "GOLD", -- GOLD, GREEN, SILVER or ACCENT
 }, {
 	title = "Nameplates",
 	description = "Clear target highlight, cast bars that show what you can interrupt, debuffs, crowd control and purgeable buffs.",
@@ -357,7 +363,7 @@ local TESTS = {
 	{ name = "Defias Conjurer", level = 19, health = 0.45, colour = "hostile", cast = "Fireball",
 		castIcon = "Interface\\Icons\\Spell_Fire_FlameBolt", aggro = true },
 	{ name = "Mr. Smite", level = 20, elite = true, health = 0.9, colour = "hostile", cast = "Smite Slam",
-		castIcon = "Interface\\Icons\\Ability_Warrior_Cleave", locked = true },
+		castIcon = "Interface\\Icons\\Ability_Warrior_Cleave", locked = true, rare = true },
 }
 
 local function PaintTest(p, t, db)
@@ -376,6 +382,11 @@ local function PaintTest(p, t, db)
 	p:SetAlpha(t.target and 1 or db.fadeOthers / 100)
 	p.aggro:SetAlpha(1)
 	p.aggro:SetShown(db.aggro and t.aggro or false)
+	if db.rareGlow and t.rare then
+		ns.ColourGlow(p.rareGlow, db.rareGlowColour == "ACCENT" and StzxUI.ACCENT or ns.GLOW_COLOURS[db.rareGlowColour]
+			or ns.GLOW_COLOURS.GOLD)
+	end
+	p.rareGlow:SetShown(db.rareGlow and t.rare or false)
 	local shown = 0
 	if db.debuffs and t.debuffs then
 		for _, icon in ipairs(t.debuffs) do
@@ -449,6 +460,11 @@ function Nameplates:OnInitialize()
 		"How see-through the other plates are. 100% = no fading.", 30, 100, 5,
 		function(v) return v .. "%" end, Refresh)
 	StzxUI:AddCheckbox(page, self, "aggro", "Red edge when a mob is attacking me", nil, Refresh)
+	StzxUI:AddCheckbox(page, self, "rareGlow", "Glow round rares",
+		"A gently pulsing glow round a living rare or rare elite's plate, in fights too, so you can find it once "
+		.. "you're done. Goes when it dies. (Rare warnings and the rares list: Rare Alerts.)", Refresh)
+	StzxUI:AddDropdown(page, self, "rareGlowColour", "Rare glow colour", nil,
+		{ { "GOLD", "Gold" }, { "GREEN", "Green" }, { "SILVER", "Silver" }, { "ACCENT", "StzxUI accent" } }, Refresh)
 	StzxUI:AddCheckbox(page, self, "castBar", "Cast bars",
 		"Yellow: you can interrupt it. Grey with a shield: you can't. Blue: channelled.", Refresh)
 	StzxUI:AddSlider(page, self, "castHeight", "Cast bar height", nil, 6, 20, 1, nil, Refresh)

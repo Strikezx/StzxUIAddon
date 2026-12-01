@@ -87,6 +87,48 @@ local function Outline(parent, anchor, c)
 	return o
 end
 
+-- A soft glow round a frame that gently pulses: four strips fading outwards
+-- (used for rares). ns.ColourGlow sets its colour.
+local GLOW = 7
+local function Glow(parent, anchor)
+	local g = CreateFrame("Frame", nil, parent)
+	g:SetPoint("TOPLEFT", anchor, "TOPLEFT", -GLOW, GLOW)
+	g:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", GLOW, -GLOW)
+	g.strips = {}
+	-- { point, point, horizontal strip?, which end is solid }
+	for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true, "min" }, { "BOTTOMLEFT", "BOTTOMRIGHT", true, "max" },
+		{ "TOPLEFT", "BOTTOMLEFT", false, "max" }, { "TOPRIGHT", "BOTTOMRIGHT", false, "min" } }) do
+		local strip = g:CreateTexture(nil, "BACKGROUND", nil, -6)
+		strip:SetTexture(TEXTURE)
+		strip:SetPoint(side[1])
+		strip:SetPoint(side[2])
+		if side[3] then strip:SetHeight(GLOW) else strip:SetWidth(GLOW) end
+		strip.orientation = side[3] and "VERTICAL" or "HORIZONTAL"
+		strip.solid = side[4]
+		g.strips[#g.strips + 1] = strip
+	end
+	-- Pulse between full and about half strength, about once a second.
+	local clock = 0
+	g:SetScript("OnUpdate", function(self, elapsed)
+		clock = clock + elapsed
+		self:SetAlpha(0.7 + 0.3 * math.sin(clock * 5))
+	end)
+	g:Hide()
+	return g
+end
+
+function ns.ColourGlow(g, c)
+	for _, strip in ipairs(g.strips) do
+		local solid, clear = CreateColor(c.r, c.g, c.b, 0.9), CreateColor(c.r, c.g, c.b, 0)
+		-- min is the bottom (vertical) or left (horizontal) end of the strip.
+		if strip.solid == "min" then
+			strip:SetGradient(strip.orientation, solid, clear)
+		else
+			strip:SetGradient(strip.orientation, clear, solid)
+		end
+	end
+end
+
 function ns.CreatePlate(parent)
 	local p = CreateFrame("Frame", nil, parent)
 	p:SetFrameStrata("BACKGROUND")
@@ -110,6 +152,7 @@ function ns.CreatePlate(parent)
 
 	p.target = Outline(p, p.health, A)
 	p.aggro = Outline(p, p.health, COLOURS.aggro)
+	p.rareGlow = Glow(p, p.health)
 
 	-- Cast bar under the health bar, with the spell's icon at its left.
 	p.cast = Bar(p)
@@ -183,6 +226,7 @@ end
 
 function ns.UpdateHealth(p)
 	local unit, db = p.unit, ns.db()
+	if p.rareGlow:IsShown() then ns.UpdateRare(p) end -- a rare that just died loses its glow
 	p.health:SetMinMaxValues(0, UnitHealthMax(unit))
 	p.health:SetValue(UnitHealth(unit))
 	p.health:SetColor(ns.UnitColour(unit, db))
@@ -234,6 +278,29 @@ function ns.UpdateMarker(p)
 	else
 		p.marker:Hide()
 	end
+end
+
+-- Rares: the glow round the health bar, so you can find one after a fight.
+-- The game doesn't hide whether a mob is rare, so this works in combat too.
+ns.GLOW_COLOURS = {
+	GOLD = { r = 1, g = 0.82, b = 0.25 },
+	GREEN = { r = 0.3, g = 1, b = 0.35 },
+	SILVER = { r = 0.85, g = 0.9, b = 1 },
+}
+
+function ns.IsLiveRare(unit)
+	local class = Plain(UnitClassification(unit))
+	if class ~= "rare" and class ~= "rareelite" then return false end
+	return not Plain(UnitIsDead(unit)) and not Plain(UnitIsPlayer(unit))
+end
+
+function ns.UpdateRare(p)
+	local db = ns.db()
+	local on = db.rareGlow and not p.nameOnly and ns.IsLiveRare(p.unit)
+	if on then
+		ns.ColourGlow(p.rareGlow, db.rareGlowColour == "ACCENT" and A or ns.GLOW_COLOURS[db.rareGlowColour] or ns.GLOW_COLOURS.GOLD)
+	end
+	p.rareGlow:SetShown(on and true or false)
 end
 
 -- Target outline; other plates fade while you have a target.
@@ -375,12 +442,14 @@ function ns.SetNameOnly(p, on)
 	p.level:SetShown(not on and ns.db().showLevel)
 	p.target:SetShown(not on)
 	p.aggro:SetShown(not on)
+	if on then p.rareGlow:Hide() end
 end
 
 function ns.UpdatePlate(p)
 	ns.UpdateHealth(p)
 	ns.UpdateName(p)
 	ns.UpdateMarker(p)
+	ns.UpdateRare(p)
 	ns.UpdateTarget(p)
 	ns.UpdateThreat(p)
 	ns.UpdateDebuffs(p)

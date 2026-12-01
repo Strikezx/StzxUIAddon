@@ -32,7 +32,7 @@ local questID = 0      -- the quest open in the quest giver window
 local questLog, questOffers = {}, {}
 local instance, money, lootWindow = nil, 0, {}
 local nameplates = {}
-local extra = { free = {}, durability = {}, addons = {} } -- info bar: free bag slots, durability, addons, hearthstone, rested XP
+local extra = { free = {}, durability = {}, addons = {}, macros = {} } -- macros: the character's { name, icon, body } -- info bar: free bag slots, durability, addons, hearthstone, rested XP
 -- Bags and bank: containers[bag] = { { id, count, link }, ... }; gear[slot] = id
 local containers, gear = {}, {}
 local mailLoaded = true
@@ -755,7 +755,7 @@ local function InstallClient()
 	function GetFramerate() return 59.6 end
 	function GetNetStats() return 0, 0, 42, 61 end
 	C_Map = {
-		GetBestMapForUnit = function() return 1429 end,
+		GetBestMapForUnit = function() return extra.mapID or 1429 end,
 		GetPlayerMapPosition = function() if mapPos then return { GetXY = function() return mapPos[1], mapPos[2] end } end end,
 	}
 	C_Timer = {
@@ -806,7 +806,33 @@ local function InstallClient()
 	C_VignetteInfo = {
 		GetVignettes = function() local list = {} for guid in pairs(extra.vignettes or {}) do list[#list + 1] = guid end return list end,
 		GetVignetteInfo = function(guid) return (extra.vignettes or {})[guid] end,
+		GetVignettePosition = function(guid)
+			local v = (extra.vignettes or {})[guid]
+			if v and v.x then return { GetXY = function() return v.x, v.y end } end
+		end,
 	}
+	-- Macros (the game refuses edits in combat).
+	function GetMacroIndexByName(name) for i, m in ipairs(extra.macros) do if m.name == name then return i end end return 0 end
+	function GetMacroInfo(i) local m = extra.macros[i]; if m then return m.name, m.icon, m.body end end
+	function EditMacro(i, name, icon, body)
+		assert(not inCombat, "EditMacro in combat")
+		local m = extra.macros[i]
+		m.name, m.icon, m.body = name or m.name, icon or m.icon, body or m.body
+		log.macroEdits = (log.macroEdits or 0) + 1
+		return i
+	end
+	function CreateMacro(name, icon, body, perCharacter)
+		assert(not inCombat, "CreateMacro in combat")
+		if extra.macrosFull then return 0 end
+		extra.macros[#extra.macros + 1] = { name = name, icon = icon, body = body, perCharacter = perCharacter }
+		return #extra.macros
+	end
+	-- Map waypoints.
+	C_Map.GetMapInfo = function(id) return ({ [1429] = { name = "Elwynn Forest" }, [1436] = { name = "Westfall" } })[id] end
+	C_Map.CanSetUserWaypointOnMap = function() return true end
+	C_Map.SetUserWaypoint = function(point) log.waypoint = point end
+	UiMapPoint = { CreateFromCoordinates = function(mapID, x, y) return { mapID = mapID, x = x, y = y } end }
+	C_SuperTrack = { SetSuperTrackedUserWaypoint = function(on) log.superTracked = on end }
 	function UnitOnTaxi() return extra.taxi or false end
 	function UnitHasVehicleUI() return false end
 	function IsMounted() return extra.mounted or false end
@@ -4278,6 +4304,177 @@ end)()
 	check(log.raidWarning == nil, "...never PvP bounty markers or nameless markers")
 	extra.vignettes = nil
 	units.nameplate11, units.nameplate12, unitState.nameplate11, unitState.nameplate12 = nil, nil, nil, nil
+end)()
+
+---------------------------------------------------------------------------
+-- 41b. Rares found: the per-zone list, the StzxRares macro, map pins, the
+-- info bar readout, the nameplate glow
+---------------------------------------------------------------------------
+;(function()
+	StzxUIDB, StzxUIRaresDB = nil, nil
+	-- The pretend Questie tracker from the skins test gets hooked again on every
+	-- start; its stacked hooks make later starts very slow. Not needed from here.
+	_G.Questie_BaseFrame = nil
+	for i = #extra.macros, 1, -1 do extra.macros[i] = nil end
+	mapPos = { 0.42, 0.61 }
+	StartGame(nil)
+	local R = StzxUI:GetModule("Rares")
+	check(#extra.macros == 0, "rares: no macro made before the game has loaded yours")
+	Fire("PLAYER_ENTERING_WORLD", false, true) -- (as after a /reload: no welcome splash)
+	check(R.enabled and extra.macros[1] and extra.macros[1].name == "StzxRares" and extra.macros[1].perCharacter == true,
+		"...it's made once you're in the world")
+	check(extra.macros[1].body == "/stzx rares", "...saying 'none yet' while this zone has no rares")
+	-- A rare's nameplate: remembered where you were, macro filled in.
+	units.nameplate11 = { name = "Foreman Rigger" }
+	unitState.nameplate11 = { classification = "rareelite", level = 24 }
+	Fire("NAME_PLATE_UNIT_ADDED", "nameplate11")
+	local list = R.List(1429)
+	check(#list == 1 and list[1].name == "Foreman Rigger" and list[1].kind == "Rare elite" and list[1].level == 24
+		and list[1].x == 0.42 and list[1].y == 0.61, "a rare is remembered for this zone, where you were")
+	check(StzxUIRaresDB.zones[1429].name == "Elwynn Forest", "...under the zone's name")
+	check(extra.macros[1].body == "/cleartarget\n/targetexact Foreman Rigger\n/tm [exists] !4",
+		"...and the macro targets it and puts a green triangle on it (cleared first, never toggled off)")
+	-- A second one: newest last, so it wins if both are near.
+	now = now + 120
+	units.nameplate12 = { name = "Mother Fang" }
+	unitState.nameplate12 = { classification = "rare", level = 10 }
+	Fire("NAME_PLATE_UNIT_ADDED", "nameplate12")
+	check(extra.macros[1].body == "/cleartarget\n/targetexact Foreman Rigger\n/targetexact Mother Fang\n/tm [exists] !4",
+		"...a second rare: one line each, the newest last")
+	check(R.List(1429)[1].name == "Mother Fang", "the list: most recently seen first")
+	-- Without marking.
+	log.settings.STZXUI_RARES_MACROMARK:SetValue(false)
+	check(extra.macros[1].body == "/targetexact Foreman Rigger\n/targetexact Mother Fang", "marking off: just the targeting lines")
+	log.settings.STZXUI_RARES_MACROMARK:SetValue(true)
+	-- Long lists stay inside the game's 255 characters, keeping the newest.
+	local many = {}
+	for i = 1, 20 do many[i] = { name = ("Rare Number %02d The Long Named"):format(i) } end
+	local body = R.MacroBody(many, true)
+	check(#body <= 255 and body:find("Number 01", 1, true) and not body:find("Number 20", 1, true)
+		and body:find("^/cleartarget") and body:find("/tm %[exists%] !4$"), "a long list fits the 255-character limit, newest kept")
+	-- In a fight: no macro edits; done when it ends.
+	inCombat = true
+	now = now + 60
+	units.nameplate13 = { name = "Gruff Swiftbite" }
+	unitState.nameplate13 = { classification = "rare", level = 12 }
+	Fire("NAME_PLATE_UNIT_ADDED", "nameplate13")
+	check(#R.List(1429) == 3 and not extra.macros[1].body:find("Gruff", 1, true), "in a fight: remembered, macro left alone")
+	inCombat = false
+	Fire("PLAYER_REGEN_ENABLED")
+	check(extra.macros[1].body:find("/targetexact Gruff Swiftbite\n/tm", 1, true), "...and filled in when the fight ends")
+	-- The game hiding a rare's name in a fight: a nameless warning, the real one after.
+	inCombat = true
+	log.raidWarning = nil
+	units.nameplate14 = { name = SECRET }
+	unitState.nameplate14 = { classification = "rare", level = 15 }
+	nameplates.nameplate14 = { namePlateUnitToken = "nameplate14" }
+	Fire("NAME_PLATE_UNIT_ADDED", "nameplate14")
+	check(log.raidWarning == "A rare is nearby!" and #R.List(1429) == 3, "a rare whose name is hidden: a nameless warning")
+	units.nameplate14 = { name = "Snarlflare" }
+	now = now + 30
+	inCombat = false
+	log.raidWarning = nil
+	Fire("PLAYER_REGEN_ENABLED")
+	check(log.raidWarning == "Rare: Snarlflare (15)" and R.List(1429)[1].name == "Snarlflare",
+		"...and its name, and the list, once the fight ends")
+	nameplates.nameplate14 = nil
+	-- Remembered for the account, through a reload.
+	Reload()
+	Fire("PLAYER_ENTERING_WORLD", false, true)
+	R = StzxUI:GetModule("Rares")
+	check(#R.List(1429) == 4, "the list survives a /reload")
+	check(#extra.macros == 1, "...and the macro is reused, not made again")
+	-- Another zone: its own (empty) list and macro.
+	extra.mapID = 1436
+	Fire("ZONE_CHANGED_NEW_AREA")
+	check(extra.macros[1].body == "/stzx rares" and #R.List(1436) == 0, "a new zone: the macro follows it")
+	log.prints = {}
+	SlashCmdList.STZXUI("rares")
+	check(lastPrint():find("no rares found in Westfall", 1, true), "/stzx rares: none here yet")
+	extra.mapID = nil
+	Fire("ZONE_CHANGED_NEW_AREA")
+	log.prints = {}
+	SlashCmdList.STZXUI("rares")
+	check(table.concat(log.prints, "\n"):find("Foreman Rigger", 1, true), "/stzx rares lists this zone's rares")
+	-- A minimap marker gets its own spot.
+	extra.vignettes = { ["V-9"] = { name = "Lord Malathrom", type = 0, onMinimap = true, isDead = false, vignetteID = 90,
+		objectGUID = "G9", vignetteGUID = "V-9", x = 0.7, y = 0.2 } }
+	Fire("VIGNETTE_MINIMAP_UPDATED", "V-9")
+	local lord
+	for _, rare in ipairs(R.List(1429)) do if rare.name == "Lord Malathrom" then lord = rare end end
+	check(lord and lord.x == 0.7 and lord.y == 0.2, "a rare marked on the minimap: filed at the marker's spot")
+	extra.vignettes = nil
+	-- Map pins: only this zone's map.
+	check(#R.PinsFor(1429) == 5 and #R.PinsFor(1436) == 0, "map pins: this zone's rares only")
+	log.settings.STZXUI_RARES_MAPPINS:SetValue(false)
+	check(#R.PinsFor(1429) == 0, "...with their own switch")
+	log.settings.STZXUI_RARES_MAPPINS:SetValue(true)
+	-- Info bar readout and menu.
+	Fire("PLAYER_ENTERING_WORLD")
+	local readout = StzxUIInfoRares
+	check(readout and readout.shown and readout.text.text:find("Rares", 1, true) and readout.text.text:find("5", 1, true),
+		"info bar: 'Rares 5' for this zone")
+	GameTooltip.lines = {}
+	Script(readout, "OnEnter")
+	local tip = table.concat(GameTooltip.lines, "\n")
+	check(tip:find("Rares in Elwynn Forest", 1, true) and tip:find("Foreman Rigger", 1, true), "...hover: the list")
+	Script(readout, "OnMouseUp", "LeftButton")
+	check(StzxUIRareMenu and StzxUIRareMenu.shown and StzxUIRareButton5 and StzxUIRareButton5.shown,
+		"...click: a menu with a row per rare")
+	local row
+	for i = 1, 5 do if _G["StzxUIRareButton" .. i].rare.name == "Foreman Rigger" then row = _G["StzxUIRareButton" .. i] end end
+	check(row:GetAttribute("type1") == "macro"
+		and row:GetAttribute("macrotext1") == "/cleartarget\n/targetexact Foreman Rigger\n/tm [exists] !4"
+		and row:GetAttribute("type") == nil, "...left-click targets (and marks) it; nothing secure on right-click")
+	Script(row, "PostClick", "RightButton")
+	check(log.waypoint and log.waypoint.mapID == 1429 and log.waypoint.x == 0.42 and log.superTracked == true,
+		"...right-click: a map waypoint where you saw it")
+	check(not StzxUIRareMenu.shown, "...and the menu closes")
+	inCombat = true; log.prints = {}
+	Script(readout, "OnMouseUp", "LeftButton")
+	check(not StzxUIRareMenu.shown and lastPrint():find("out of combat", 1, true), "...not in a fight")
+	inCombat = false
+	-- Forget.
+	SlashCmdList.STZXUI("rares forget")
+	check(#R.List(1429) == 0 and extra.macros[1].body == "/stzx rares" and readout.text.text:find("0", 1, true),
+		"/stzx rares forget clears this zone (macro and readout follow)")
+	-- Nameplate glow on rares (StzxUI plates).
+	local NP = StzxUI:GetModule("Nameplates")
+	local function GlowOf(unit)
+		for _, f in ipairs(frames) do
+			if f.parent == nameplates[unit] and f.rareGlow then return f.rareGlow end
+		end
+	end
+	local npR = NewFrame("Frame", nil, UIParent)
+	npR.namePlateUnitToken = "nameplate15"
+	npR.UnitFrame = NewFrame("Button", nil, npR)
+	nameplates.nameplate15 = npR
+	units.nameplate15 = { name = "Old Murk-Eye" }
+	unitState.nameplate15 = { classification = "rareelite", level = 20, hp = 100, hpMax = 100, reaction = 2, attackable = true }
+	Fire("NAME_PLATE_UNIT_ADDED", "nameplate15")
+	local glow = GlowOf("nameplate15")
+	check(glow and glow.shown and glow.strips[1].gradient, "nameplates: a glow round a living rare")
+	unitState.nameplate15.dead = true
+	unitState.nameplate15.hp = 0
+	Fire("UNIT_HEALTH", "nameplate15")
+	check(not glow.shown, "...gone when it dies")
+	unitState.nameplate15.dead, unitState.nameplate15.hp = false, 100
+	NP.db.rareGlow = false
+	NP:RefreshAll()
+	check(not glow.shown, "...and it has its own switch")
+	NP.db.rareGlow = true
+	NP:RefreshAll()
+	check(glow.shown, "...back on")
+	unitState.nameplate15.classification = "normal"
+	NP:RefreshAll()
+	check(not glow.shown, "ordinary mobs: no glow")
+	nameplates.nameplate15 = nil
+	mapPos = nil
+	RunAfters()
+	_G.StzxUIWelcome = nil
+	for _, u in ipairs({ "nameplate11", "nameplate12", "nameplate13", "nameplate14", "nameplate15" }) do
+		units[u], unitState[u] = nil, nil
+	end
 end)()
 
 ---------------------------------------------------------------------------

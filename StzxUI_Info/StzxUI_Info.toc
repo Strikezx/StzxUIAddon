@@ -9,3 +9,4 @@
 
 Info.lua
 Travel.lua
+RareList.lua
