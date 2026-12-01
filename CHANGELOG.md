@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Welcome splash: the three command cards along the bottom of the art are now real buttons - /stzx opens StzxUI's options, /stzx move enters move mode, /stzx skins skins the remaining Blizzard windows. Each closes the splash and does its job; a hover explains each one. The welcome art leaves the band empty for them.
+
 ### Fixed
 - Quest rewards: a Lua error when a quest offered reward choices (the coin-text function lives in C_CurrencyInfo on this client). Merchant chat lines now show gold, silver and copper with coin icons instead of plain copper.
 - Skins: scrolling lists (the AddOns list, and others like it) skin rows they make later too, so gold Blizzard ticks no longer sit next to StzxUI squares.

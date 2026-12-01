@@ -27,7 +27,10 @@ local ART = "Interface\\AddOns\\StzxUI\\Media\\welcome-2048.png"
 local splash
 
 -- The art is 2:1 (twice as wide as tall). Take the biggest 2:1 box the
--- screen allows, whichever way it's shaped, then the "Size" setting's share of it.
+-- screen allows, whichever way it's shaped, then the "Size" setting's share
+-- of it. The three cards along the art's bottom are real buttons (built in
+-- Build); Layout resizes them with the art, and the art file has the space
+-- left empty for them.
 local function Layout()
 	if not splash then return end
 	local w = UIParent:GetWidth()
@@ -36,6 +39,17 @@ local function Layout()
 	w = w * (Welcome.db.size or 50) / 100
 	splash.art:SetSize(w, w / 2)
 	splash.dim:SetColorTexture(0, 0, 0, Welcome.db.dim or 0.6)
+	-- Cards: three across the art's bottom band, sized with the art.
+	local cardW = math.max(130, math.floor(w * 0.15 + 0.5))
+	local cardH = math.max(40, math.floor(w * 0.045 + 0.5))
+	local gap = math.max(16, math.floor(w * 0.03 + 0.5))
+	splash.cards:SetSize(cardW * 3 + gap * 2, cardH)
+	splash.cards:ClearAllPoints()
+	splash.cards:SetPoint("BOTTOM", splash.art, "BOTTOM", 0, math.floor(w / 2 * 0.06 + 0.5))
+	for _, card in ipairs(splash.cardList) do
+		card:SetSize(cardW, cardH)
+		card.spacer:SetWidth(gap)
+	end
 end
 
 local function Build()
@@ -52,6 +66,72 @@ local function Build()
 	f.art = f:CreateTexture(nil, "ARTWORK")
 	f.art:SetTexture(ART)
 	f.art:SetPoint("CENTER", f, "CENTER")
+
+	-- The three cards along the bottom: real buttons over the empty band
+	-- the art leaves for them. Same look as the art's lettering (tracked
+	-- caps, command in the accent), HUD chamfer-style: a dark plate with an
+	-- accent line along its top edge. They sit above the root button, so a
+	-- click on a card runs it and does NOT close the splash the way a click
+	-- anywhere else does.
+	local A = StzxUI.ACCENT
+	f.cards = CreateFrame("Frame", nil, f)
+	f.cards:SetSize(1, 1)
+	f.cardList = {}
+	local function Card(prev, command, subtitle, help, onClick)
+		local b = CreateFrame("Button", nil, f.cards)
+		b.command = command
+		local bg = b:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints()
+		bg:SetColorTexture(0.05, 0.06, 0.08, 0.92)
+		local edge = b:CreateTexture(nil, "BORDER")
+		edge:SetPoint("TOPLEFT", b, "TOPLEFT")
+		edge:SetPoint("TOPRIGHT", b, "TOPRIGHT")
+		edge:SetHeight(2)
+		edge:SetColorTexture(A.r, A.g, A.b, 1)
+		local hover = b:CreateTexture(nil, "HIGHLIGHT")
+		hover:SetAllPoints()
+		hover:SetColorTexture(A.r, A.g, A.b, 0.14)
+		b.top = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		b.top:SetPoint("CENTER", b, "CENTER", 0, 6)
+		b.top:SetText(command)
+		b.top:SetTextColor(A.r, A.g, A.b)
+		b.bottom = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+		b.bottom:SetPoint("CENTER", b, "CENTER", 0, -9)
+		b.bottom:SetText(subtitle)
+		b:SetScript("OnClick", onClick)
+		b:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+			GameTooltip:AddLine(help, 0.85, 0.85, 0.85, true)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		if prev then
+			b:SetPoint("LEFT", prev.spacer, "RIGHT", 0, 0)
+		else
+			b:SetPoint("LEFT", f.cards, "LEFT")
+		end
+		-- Spacer keeps the gap out of the card itself (so hover looks
+		-- right); Layout sets its width with everything else.
+		local spacer = CreateFrame("Frame", nil, f.cards)
+		spacer:SetPoint("LEFT", b, "RIGHT")
+		spacer:SetWidth(16)
+		spacer:SetHeight(1)
+		b.spacer = spacer
+		table.insert(f.cardList, b)
+		return b
+	end
+	local function RunThenClose(action)
+		return function()
+			f:Hide()
+			action()
+		end
+	end
+	local first = Card(nil, "/stzx", "SETTINGS", "Open StzxUI's options.",
+		RunThenClose(function() StzxUI:OpenSettings() end))
+	local second = Card(first, "/stzx move", "LAYOUT", "Unlock StzxUI frames so you can drag them.",
+		RunThenClose(function() StzxUI:ToggleMoveMode() end))
+	Card(second, "/stzx skins", "BLIZZARD UI", "Skin any Blizzard windows not skinned yet.",
+		RunThenClose(function() SlashCmdList.STZXUI("skins") end))
 
 	f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	f.hint:SetPoint("TOP", f.art, "BOTTOM", 0, -10)
