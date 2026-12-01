@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- Starter layouts: Strikezx's StzxUI profile and Edit Mode layout updated (Profiles page). The Edit Mode layout pins the main action bars to the bottom of the screen and moves the buffs, quest tracker, tooltip, cast bar and Cooldown Manager; the StzxUI profile turns on the newer features (nameplate aura row, rare glow and alerts, layer readout, fishing easy cast and auto lure) and moves a few frames.
+
 ### Added
 - Welcome splash: the three command cards along the bottom of the art are now real buttons - /stzx opens StzxUI's options, /stzx move enters move mode, /stzx skins skins the remaining Blizzard windows. Each closes the splash and does its job; a hover explains each one. The welcome art leaves the band empty for them.
 
