@@ -46,6 +46,7 @@ local Nameplates = StzxUI:NewModule("Nameplates", ADDON_NAME, {
 	maxDebuffs = 5,
 	debuffSize = 20,
 	targetOutline = true,
+	comboPoints = true,     -- your combo points under your target's plate (rogue, druid in cat form)
 	fadeOthers = 70,        -- other plates' opacity (%) while you have a target; 100 = no fading
 	aggro = true,           -- red edge when the mob is attacking you
 	rareGlow = true,        -- a pulsing glow round rares' plates (works in fights)
@@ -387,6 +388,10 @@ local function PaintTest(p, t, db)
 			or ns.GLOW_COLOURS.GOLD)
 	end
 	p.rareGlow:SetShown(db.rareGlow and t.rare or false)
+	-- Pretend combo points (3 of 5) on the target, whatever your class.
+	p.combo:SetAlpha(1)
+	p.combo:SetShown(db.comboPoints and t.target or false)
+	for _, pip in ipairs(p.combo.pips) do pip:SetValue(3) end
 	local shown = 0
 	if db.debuffs and t.debuffs then
 		for _, icon in ipairs(t.debuffs) do
@@ -456,6 +461,9 @@ function Nameplates:OnInitialize()
 
 	StzxUI:AddHeader(page, "In a fight")
 	StzxUI:AddCheckbox(page, self, "targetOutline", "Outline my target", "A StzxUI-blue edge round your target's plate.", Refresh)
+	StzxUI:AddCheckbox(page, self, "comboPoints", "Show my combo points",
+		"Five pips under your target's plate, the fifth red: full means time for a finisher. "
+		.. "For rogues, and druids in cat form. Enemy casts then show just below them.", Refresh)
 	StzxUI:AddSlider(page, self, "fadeOthers", "Other plates while I have a target",
 		"How see-through the other plates are. 100% = no fading.", 30, 100, 5,
 		function(v) return v .. "%" end, Refresh)
@@ -497,6 +505,8 @@ function Nameplates:OnEnable()
 	events:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 	for event in pairs(UNIT_EVENTS) do pcall(events.RegisterEvent, events, event) end
 	for event in pairs(ALL_EVENTS) do events:RegisterEvent(event) end
+	-- Into or out of cat form: combo point pips on or off, casts move.
+	StzxUI.Combo.OnChange(function() Nameplates:RefreshAll() end)
 	StzxUI:RegisterTestMode("nameplates", ns.ShowTest)
 	HookBlizzardAuras()
 	if not auraHooked then -- Blizzard's nameplates not loaded yet

@@ -491,7 +491,9 @@ local function InstallClient()
 	end
 	function UnitPower(u) return U(u).power or 0 end
 	function UnitPowerMax(u) return U(u).powerMax or 0 end
-	function UnitPowerType(u) return 0, U(u).powerToken or "MANA" end
+	function UnitPowerType(u) return U(u).powerType or 0, U(u).powerToken or "MANA" end
+	-- Combo points sit on the target (Forever): unitState.player.combo, maybe secret.
+	function GetComboPoints(u, t) return unitState[t] and U(u).combo or 0 end
 	function UnitReaction(u) return U(u).reaction end
 	function UnitIsTapDenied(u) return U(u).tapped or false end
 	function UnitLevel(u) return U(u).level or 1 end
@@ -4766,6 +4768,95 @@ end)()
 	unitState.target, unitState.pet, units.pet = savedTarget, savedPet, savedPetUnit
 	units.target = nil
 	Fire("PLAYER_TARGET_CHANGED")
+end)()
+
+---------------------------------------------------------------------------
+-- 42. Combo points: target frame and target nameplate
+---------------------------------------------------------------------------
+;(function()
+	nameplates = {}
+	local npT = BlizzardPlate("nameplate1")
+	local npO = BlizzardPlate("nameplate2")
+	units.nameplate1, units.nameplate2 = { name = "Defias Pillager" }, { name = "Defias Looter" }
+	unitState.nameplate1 = { hp = 300, hpMax = 400, reaction = 2, level = 18, attackable = true }
+	unitState.nameplate2 = { hp = 300, hpMax = 400, reaction = 2, level = 18, attackable = true }
+	unitState.target = unitState.nameplate1 -- the Pillager is your target
+	units.target = units.nameplate1
+	StartGame(nil)
+	local T = StzxUITargetFrame
+	Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+	Fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+	Fire("PLAYER_TARGET_CHANGED")
+	local pT, pO = PlateOf(npT), PlateOf(npO)
+	local function Lit(row)
+		local n = 0
+		for _, pip in ipairs(row.pips) do
+			if type(pip.value) == "number" and pip.value >= pip.max then n = n + 1 end
+		end
+		return n
+	end
+	check(T.combo and #T.combo.pips == 5 and not T.combo.shown and not pT.combo.shown,
+		"combo points: hidden for a class without them (shaman)")
+	check(T.combo.pips[1].colour[2] == 0.82 and T.combo.pips[5].colour[1] == 1 and T.combo.pips[5].colour[2] == 0.25,
+		"...gold pips, the fifth red")
+
+	-- A druid shifts into cat form (power becomes energy).
+	unitState.player.class, unitState.player.powerType = "DRUID", 3
+	Fire("UPDATE_SHAPESHIFT_FORM")
+	check(T.combo.shown and Lit(T.combo) == 0, "cat form: empty pips under the target frame")
+	check(pT.combo.shown and pT.combo.alpha == 1 and not pO.combo.shown, "...and under the target's nameplate only")
+	check(pT.cast.points[1].y == -10 and pT.combo.points[1].rel == pT.health,
+		"...enemy casts move down to keep the pips clear")
+	unitState.player.combo = 3
+	Fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+	check(Lit(T.combo) == 3 and Lit(pT.combo) == 3 and T.combo.pips[4].value == 3,
+		"three combo points: three pips lit on both")
+	unitState.player.combo = 5
+	Fire("UNIT_POWER_UPDATE", "player", "ENERGY")
+	check(Lit(T.combo) == 3, "...energy ticks don't redraw them")
+	Fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+	check(Lit(T.combo) == 5 and Lit(pT.combo) == 5, "five: all lit")
+
+	-- The game hides the count: pips still get it, nothing is compared.
+	unitState.player.combo = SECRET
+	local ok = pcall(Fire, "UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+	check(ok and issecretvalue(T.combo.pips[1].value) and issecretvalue(pT.combo.pips[5].value),
+		"secret count: handed to the pips as it is")
+	-- "Is this my target?" secret too: the plate's pips only fade.
+	local realIsUnit = UnitIsUnit
+	UnitIsUnit = function() return SECRET end
+	Fire("PLAYER_TARGET_CHANGED")
+	check(pT.combo.shown and pT.combo.alpha == "secret", "secret target: pips shown, see-through unless it's the target")
+	UnitIsUnit = realIsUnit
+	unitState.player.combo = 2
+
+	-- Points move with you onto a new target (Forever keeps the count).
+	Fire("COMBO_TARGET_CHANGED")
+	check(Lit(T.combo) == 2, "combo points moved to a new target: redrawn")
+
+	-- Friendly target: no pips.
+	unitState.nameplate1.attackable = false
+	Fire("PLAYER_TARGET_CHANGED")
+	check(not T.combo.shown and not pT.combo.shown, "friendly target: no pips")
+	unitState.nameplate1.attackable = true
+
+	-- Settings.
+	log.settings.STZXUI_UNITFRAMESTARGET_COMBOPOINTS:SetValue(false)
+	check(not T.combo.shown, "target frame setting off: gone")
+	log.settings.STZXUI_UNITFRAMESTARGET_COMBOPOINTS:SetValue(true)
+	log.settings.STZXUI_NAMEPLATES_COMBOPOINTS:SetValue(false)
+	check(not pT.combo.shown and pT.cast.points[1].y == -3, "nameplate setting off: gone, casts back in place")
+	log.settings.STZXUI_NAMEPLATES_COMBOPOINTS:SetValue(true)
+
+	-- Bear form (rage): no combo points.
+	unitState.player.powerType = 1
+	Fire("UNIT_DISPLAYPOWER", "player")
+	check(not T.combo.shown and not pT.combo.shown and pT.cast.points[1].y == -3, "bear form: pips gone, casts back")
+
+	unitState.player.class, unitState.player.powerType, unitState.player.combo = "SHAMAN", nil, nil
+	unitState.target, units.target = nil, nil
+	nameplates = {}
+	for i = 1, 2 do units["nameplate" .. i], unitState["nameplate" .. i] = nil, nil end
 end)()
 
 io.write(("%d passed, %d failed\n"):format(passes, failures))

@@ -61,7 +61,7 @@ read_globals = {
 	"UnitInRaid",
 	"C_UnitAuras",
 	"C_Secrets",
-	"C_XMLUtil", "AuraContainerSortMethod", "AnchorUtil",
+	"C_XMLUtil", "AuraContainerSortMethod", "AnchorUtil", "GetComboPoints",
 	-- Combat state and time
 	"InCombatLockdown",
 	"IsInInstance",

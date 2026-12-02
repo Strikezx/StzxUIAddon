@@ -41,6 +41,14 @@ Things the game client does that matter for StzxUI. Recheck after each patch.
 | Aura swipe | plain: `cooldown:SetCooldown(exp - dur, dur)`; secret: `cooldown:SetCooldownFromDurationObject(C_UnitAuras.GetAuraDuration(unit, aura.auraInstanceID))` (in `pcall`) | duration object, no addon maths |
 | Aura stacks | `C_UnitAuras.GetAuraApplicationDisplayCount(unit, id, 2, 99)` into `SetText` | returns the game's own text |
 
+## Combo points (Classic-style, on the target)
+
+- Forever keeps combo points on the target: `GetComboPoints("player", "target")` (Blizzard's `Camelot/ComboFrame.lua` and `TargetBoundComboPointBar.lua`). Max from `UnitPowerMax("player", Enum.PowerType.ComboPoints)`, capped at 5.
+- Events: `UNIT_POWER_UPDATE` / `UNIT_POWER_FREQUENT` for "player" with powerType "COMBO_POINTS", `PLAYER_TARGET_CHANGED`, `COMBO_TARGET_CHANGED` (points moved to a new target, count unchanged, no power event), `UNIT_MAXPOWER`.
+- Druids: only while their power type is energy (cat form), Blizzard's `DruidComboPointBarMixin:ShouldShowComboPointBar`. Watch `UPDATE_SHAPESHIFT_FORM` / `UNIT_DISPLAYPOWER`.
+- `GetComboPoints` and `UnitPower` are `SecretWhenUnitPowerRestricted`: StzxUI never compares the count. Each pip is a StatusBar with min i-1, max i, and every pip gets `SetValue(count)`.
+- Blizzard's own pips sit on its target frame's portrait, so they vanish with it when StzxUI hides Blizzard's target frame.
+
 ## Aura rows the game fills in (aura containers, Forever 1.60.1 / patch 12.1)
 
 In a fight the game refuses addons `GetUnitAuras` outright, even for your own target. Blizzard's answer is the aura container (`Interface/AddOns/Blizzard_AuraContainer` in the `forever` branch of wow-ui-source): the addon sets it up, the game fills it. StzxUI uses it for nameplates (`StzxUI_Nameplates/Containers.lua`).

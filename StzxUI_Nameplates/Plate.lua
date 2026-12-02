@@ -154,9 +154,14 @@ function ns.CreatePlate(parent)
 	p.aggro = Outline(p, p.health, COLOURS.aggro)
 	p.rareGlow = Glow(p, p.health)
 
-	-- Cast bar under the health bar, with the spell's icon at its left.
+	-- Combo points right under the health bar (your target's plate only).
+	p.combo = StzxUI.Combo.CreateRow(p)
+	p.combo:SetPoint("TOP", p.health, "BOTTOM", 0, -2)
+	p.combo:Hide()
+
+	-- Cast bar under the health bar (and under the combo points, while you
+	-- use them), with the spell's icon at its left.
 	p.cast = Bar(p)
-	p.cast:SetPoint("TOPRIGHT", p.health, "BOTTOMRIGHT", 0, -3)
 	p.castIcon = p.cast:CreateTexture(nil, "OVERLAY")
 	p.castIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	p.castIcon:SetPoint("RIGHT", p.cast, "LEFT", -2, 0)
@@ -194,6 +199,38 @@ function ns.LayoutPlate(p, db)
 		p.debuffs[i] = icon
 	end
 	for _, icon in ipairs(p.debuffs) do StzxUI.Auras.Size(icon, db.debuffSize) end
+	-- While you use combo points, enemy plates keep a strip free for them,
+	-- so a cast never covers your pips.
+	p.combo:Layout(db.width, ns.COMBO_HEIGHT)
+	p.cast:ClearAllPoints()
+	p.cast:SetPoint("TOPRIGHT", p.health, "BOTTOMRIGHT", 0, ns.ComboOn() and -(ns.COMBO_HEIGHT + 5) or -3)
+end
+
+ns.COMBO_HEIGHT = 5
+
+-- Combo point pips on: the setting, and you use them (rogue, cat form).
+function ns.ComboOn()
+	return ns.db().comboPoints and StzxUI.Combo.InUse()
+end
+
+-- Shown on every enemy plate, but see-through except on your target's.
+-- "Is this my target" can be secret in a fight, so it only sets the alpha,
+-- like the target outline. The pips fill themselves (ComboPoints.lua).
+function ns.UpdateCombo(p)
+	local on = p.unit and not p.nameOnly and ns.ComboOn() and Plain(UnitExists("target"))
+		and Plain(UnitCanAttack("player", p.unit)) ~= false
+	if not on then
+		p.combo:Hide()
+		return
+	end
+	local isTarget = UnitIsUnit(p.unit, "target")
+	if issecretvalue and issecretvalue(isTarget) then
+		p.combo:SetAlphaFromBoolean(isTarget, 1, 0)
+		p.combo:Show()
+	else
+		p.combo:SetAlpha(1)
+		p.combo:SetShown(isTarget and true or false)
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -308,6 +345,7 @@ function ns.UpdateTarget(p)
 	local db = ns.db()
 	if not Plain(UnitExists("target")) then
 		p.target:Hide()
+		p.combo:Hide()
 		p:SetAlpha(1)
 		return
 	end
@@ -322,6 +360,7 @@ function ns.UpdateTarget(p)
 		p.target:SetShown(db.targetOutline and isTarget and true or false)
 		p:SetAlpha(isTarget and 1 or fade)
 	end
+	ns.UpdateCombo(p)
 end
 
 -- Red edge when this mob is attacking you.
@@ -442,7 +481,10 @@ function ns.SetNameOnly(p, on)
 	p.level:SetShown(not on and ns.db().showLevel)
 	p.target:SetShown(not on)
 	p.aggro:SetShown(not on)
-	if on then p.rareGlow:Hide() end
+	if on then
+		p.rareGlow:Hide()
+		p.combo:Hide()
+	end
 end
 
 function ns.UpdatePlate(p)

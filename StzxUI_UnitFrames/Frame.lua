@@ -219,6 +219,27 @@ local function ApplyLayout(frame)
 	-- The target's bars empty towards its portrait, like a mirror image.
 	frame.health:SetReverseFill(not left)
 	frame.power:SetReverseFill(not left)
+
+	-- Combo points (target frame): under the bars, clear of the portrait.
+	local combo = frame.combo
+	if combo then
+		combo:Layout(frame.dims.width - outer - 4, 7)
+		combo:ClearAllPoints()
+		combo:SetPoint(left and "TOPRIGHT" or "TOPLEFT", frame.body, left and "BOTTOMRIGHT" or "BOTTOMLEFT", left and -2 or 2, -3)
+	end
+end
+
+-- Combo points on the target frame: while you use them (rogue, druid in
+-- cat form) and the target is something you can attack. Empty pips show
+-- too, so you can watch them fill. The pips fill themselves (ComboPoints.lua).
+function ns.UpdateCombo(frame)
+	local combo = frame.combo
+	if not combo then return end
+	-- An attackable target; if the game won't say, show them anyway.
+	local on = frame.settings.comboPoints and StzxUI.Combo.InUse()
+		and Plain(UnitExists(frame.unit)) and Plain(UnitCanAttack("player", frame.unit)) ~= false
+	combo:SetShown(on and true or false)
+	if on then StzxUI.Combo.Fill(combo) end
 end
 
 -- Your threat on this enemy (target and focus frames): a % in a small box
@@ -270,6 +291,7 @@ function ns.UpdateUnitFrame(frame)
 	if not frame then return end
 	ApplyLayout(frame)
 	ns.UpdateThreat(frame)
+	ns.UpdateCombo(frame)
 	if not Plain(UnitExists(frame.unit)) then return end
 	UpdateName(frame)
 	UpdateLevel(frame)
@@ -384,6 +406,11 @@ function ns.CreateUnitFrame(unit, globalName, side, settings, size)
 	frame.nameText = Style.Text(frame, dims.nameFont)
 	frame.portrait = CreatePortrait(frame)
 	ns.CreateAuraContainer(frame) -- buffs and debuffs (Auras.lua)
+	if unit == "target" then
+		frame.combo = StzxUI.Combo.CreateRow(frame)
+		frame.combo:SetFrameLevel(frame:GetFrameLevel() + 5)
+		StzxUI.Combo.OnChange(function() ns.UpdateCombo(frame) end)
+	end
 	if THREAT_UNITS[unit] then
 		CreateThreatBox(frame)
 		frame:RegisterUnitEvent("UNIT_THREAT_LIST_UPDATE", unit)

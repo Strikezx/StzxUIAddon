@@ -21,6 +21,7 @@ local FRAME_DEFAULTS = {
 	auraPosition = "ABOVE", -- "ABOVE" or "BELOW" the frame
 	width = 230,            -- the frame's length (Style.WIDTH)
 	threat = true,          -- target and focus: your threat % in a small coloured box
+	comboPoints = true,     -- target: combo point pips under the frame (rogue, druid in cat form)
 }
 
 -- The small frames start simpler: no portrait, percent only, no auras.
@@ -149,6 +150,11 @@ local function AddFrameOptions(page, spec)
 			.. "grey safe, yellow close to pulling, orange pulled, red tanking. (For a tank: how far ahead of "
 			.. "the next person.) If the game makes threat secret in a fight, the % still shows but the box "
 			.. "stays plain (red while you're tanking).", RefreshAll)
+		if unit == "target" then
+			StzxUI:AddCheckbox(page, owner, "comboPoints", "Show my combo points",
+				"Five pips under the target frame, the fifth red: full means time for a finisher. "
+				.. "For rogues, and druids in cat form, on targets you can attack.", RefreshAll)
+		end
 		StzxUI:AddCheckbox(page, owner, "onlyMine", "Only my debuffs",
 			"Only debuffs you put on the target, e.g. to watch your own DoTs.", RefreshAll)
 	end
