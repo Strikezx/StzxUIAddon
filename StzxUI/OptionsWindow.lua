@@ -29,7 +29,7 @@ local SIDEBAR = 180
 local ROW = 30
 local CONTROL_X = 300 -- where controls start inside the page
 local TOP_BAR = 36 -- the strip with the StzxUI wordmark
-local TAB_H, TAB_W = 28, 100 -- the tab strip under it
+local TAB_H, TAB_W = 28, 96 -- the tab strip under it; six tabs fit right of the sidebar
 
 local window
 local current -- the page entry shown
@@ -328,7 +328,7 @@ end
 local SIDE_TOP, SIDE_STEP = -(TOP_BAR + TAB_H + 44), 26
 local function Layout()
 	if not window then return end
-	local x = 12
+	local x = SIDEBAR -- the first tab starts where the sidebar ends, in line with the page
 	for _, tab in ipairs(window.tabButtons) do
 		if #tab.pages > 0 then
 			tab:ClearAllPoints()

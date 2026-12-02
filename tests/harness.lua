@@ -3816,6 +3816,8 @@ do -- Tabs along the top; the sidebar lists the open tab's pages only.
 	check(tabs.General.shown and tabs.Frames.shown and tabs.History.shown
 		and tabs.Frames.points[1].x > tabs.General.points[1].x and tabs.Look.points[1].x > tabs.Frames.points[1].x,
 		"tabs in a row along the top: General, Frames, Look ...")
+	check(tabs.General.points[1].x == 180 and tabs.History.points[1].x + tabs.History.w <= OW.w,
+		"tabs start in line with the sidebar's edge and the last one fits inside the window")
 	check(tabs.General.selected.shown and not tabs.Frames.selected.shown, "the General tab is open")
 	check(byTitle.General.shown and byTitle.Sections.shown and byTitle.Profiles.shown and not byTitle.Skins.shown
 		and not byTitle["Unit Frames"].shown, "the sidebar shows only General's pages")
