@@ -3801,7 +3801,7 @@ do -- Sidebar folders: one open at a time; the page you're on keeps its folder o
 	check(byTitle.Helpers.shown and byTitle.Reminders.shown and not byTitle.Nameplates.shown, "opening a folder closes the other")
 	local lowest = 0
 	for _, tab in ipairs(OW.tabs) do if tab.shown then lowest = math.min(lowest, tab.points[1].y) end end
-	check(lowest > -(560 - 70 - 24), "...and the list fits above the Move mode and Test frames buttons")
+	check(lowest > -(OW.h - 70 - 24), "...and the list fits above the Move mode and Test frames buttons")
 	StzxUI:ToggleOptionFolder("Gameplay")
 	check(not byTitle.Helpers.shown, "clicking an open folder closes it")
 	StzxUI:ShowOptionsPage("General")

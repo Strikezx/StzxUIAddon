@@ -26,7 +26,7 @@
 local StzxUI = _G.StzxUI
 local A = StzxUI.ACCENT
 
-local WIDTH, HEIGHT = 780, 560
+local WIDTH, HEIGHT = 780, 600 -- tall enough for the biggest folder (Gameplay) open in the sidebar
 local SIDEBAR = 180
 local ROW = 30
 local CONTROL_X = 300 -- where controls start inside the page
@@ -45,9 +45,9 @@ local pools = {}
 local FOLDERS = {
 	{ name = "Frames", pages = { "Unit Frames", "Party & Raid", "Nameplates", "Action Bars", "Minimap", "Blizzard Frames", "Moving Windows" } },
 	{ name = "Look", pages = { "Skins", "Tooltip", "Info", "Welcome" } },
-	{ name = "Gameplay", pages = { "Quests", "Helpers", "Combat", "Threat Meter", "Reminders", "Rare Alerts", "Social" } },
+	{ name = "Gameplay", pages = { "Quests", "Helpers", "Combat", "Threat Meter", "Reminders", "Rare Alerts", "Fishing", "Social" } },
 	{ name = "PvP", pages = { "World PvP", "Battlegrounds" } },
-	{ name = "History", pages = { "Runs", "Fishing", "Inventory" } },
+	{ name = "History", pages = { "Runs", "Inventory" } },
 }
 local OTHER = "More"
 StzxUI.OPTION_FOLDERS = FOLDERS
