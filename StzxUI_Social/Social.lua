@@ -31,6 +31,9 @@ ns.Social = Social
 function Social:OnInitialize()
 	local page = StzxUI:AddSettingsPage("Social")
 
+	-- The page has three parts, each under its own heading: Duels, Etiquette
+	-- (thanking players who buff you), and Mail.
+	StzxUI:AddHeader(page, "Duels")
 	StzxUI:AddCheckbox(page, self, "declineDuels", "Decline duel requests",
 		"Automatically declines every duel request.")
 	StzxUI:AddCheckbox(page, self, "declineDeathDuels", "Also decline duels to the death",
@@ -38,6 +41,7 @@ function Social:OnInitialize()
 	StzxUI:AddCheckbox(page, self, "announceDuels", "Tell me when a duel is declined",
 		"Prints who asked, so you know it happened.")
 
+	StzxUI:AddHeader(page, "Etiquette", "Being polite to other players: thanking those who buff you.")
 	StzxUI:AddCheckbox(page, self, "thankEnabled", "Thank players who buff me",
 		"Out of combat only. Never more than once every few minutes per player.")
 	StzxUI:AddDropdown(page, self, "thankMode", "How to thank",

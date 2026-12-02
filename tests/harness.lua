@@ -1090,6 +1090,17 @@ check(StzxUI.version == "dev", "version placeholder shows as dev")
 check(Social.enabled and Info.enabled, "Social and Info started")
 check(log.registered == "StzxUI", "settings registered at login")
 check(Category("Social") and Category("Info") and Category("Profiles"), "Social, Info and Profiles pages exist")
+do -- The Social page is split into three headed parts.
+	local headers = {}
+	for _, page in ipairs(StzxUI.optionPages) do
+		if page.title == "Social" then
+			for _, item in ipairs(page.items) do
+				if item.kind == "header" then headers[#headers + 1] = item.label end
+			end
+		end
+	end
+	check(table.concat(headers, ",") == "Duels,Etiquette,Mail", "Social page: Duels, Etiquette and Mail headings, in that order")
+end
 check(log.settings.STZXUI_SECTION_SOCIAL and log.settings.STZXUI_SECTION_INFO, "a section switch per module")
 check(Button("General", "Move StzxUI frames"), "move mode button on the General page")
 check(log.settings.STZXUI_CORE_SNAPTOGRID and log.settings.STZXUI_CORE_GRIDSIZE, "snap and grid size options")
