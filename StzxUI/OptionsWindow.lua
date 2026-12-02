@@ -1,23 +1,21 @@
 -- StzxUI's own options window (/stzx)
 --
 --   +--------------------------------------------------------------+
---   | StzxUI                                              v...  [x] |
+--   | StzxUI  v...                                              [x] |
+--   |  General | Frames | Look | Gameplay | PvP | History           |
 --   | [search.......] |  Unit Frames                                |
---   |  General        |  Player                                     |
---   |  Sections       |  [x] Show the player frame                  |
---   | - Frames        |  Portrait ............. [ Class icon v ]    |
---   |    Unit Frames <|  Buff and debuff size  [-----o----] 24 px   |
---   |    ...          |  ...                                        |
---   | + Look          |                                             |
---   | + Gameplay      |                                             |
---   | + PvP           |                                             |
---   | + History       |                                             |
---   |  Profiles       |                                             |
+--   |  Unit Frames   <|  Player                                     |
+--   |  Party & Raid   |  [x] Show the player frame                  |
+--   |  Nameplates     |  Portrait ............. [ Class icon v ]    |
+--   |  ...            |  Buff and debuff size  [-----o----] 24 px   |
+--   |                 |  ...                                        |
 --   | [Move] [Test]   |                                             |
 --   +--------------------------------------------------------------+
 --
--- The sections' pages sit in folders (FOLDERS below); one folder is open at
--- a time, and the folder of the page you're on opens by itself.
+-- Tabs along the top (TABS below); the sidebar lists the pages of the open
+-- tab only, so it stays short. Each tab remembers the page you last had open
+-- in it, and opening a page by name switches to its tab. Search looks through
+-- every tab.
 --
 -- It draws itself from StzxUI.optionPages (filled in by the Settings.lua
 -- helpers) and writes through the very same settings as Blizzard's panel,
@@ -26,58 +24,64 @@
 local StzxUI = _G.StzxUI
 local A = StzxUI.ACCENT
 
-local WIDTH, HEIGHT = 780, 600 -- tall enough for the biggest folder (Gameplay) open in the sidebar
+local WIDTH, HEIGHT = 780, 540 -- tall enough for the biggest tab (Gameplay) in the sidebar
 local SIDEBAR = 180
 local ROW = 30
 local CONTROL_X = 300 -- where controls start inside the page
+local TOP_BAR = 36 -- the strip with the StzxUI wordmark
+local TAB_H, TAB_W = 28, 100 -- the tab strip under it
 
 local window
-local current -- the page entry shown, or nil while searching
-local openFolder -- the sidebar folder that's open
+local current -- the page entry shown
+local openTab -- the name of the tab that's open
+local lastPageInTab = {} -- tab name -> the page title you last had open in it
 local pools = {}
 
 ---------------------------------------------------------------------------
--- Pages in sidebar order: General, Sections, the modules, Profiles
+-- Tabs and their pages
 ---------------------------------------------------------------------------
 
--- Sidebar folders, in order, and the pages in each (by page title). A page
--- no folder names goes in "More" (shown only when something is in it).
-local FOLDERS = {
-	{ name = "Frames", pages = { "Unit Frames", "Party & Raid", "Nameplates", "Action Bars", "Minimap", "Blizzard Frames", "Moving Windows" } },
-	{ name = "Look", pages = { "Skins", "Tooltip", "Info", "Welcome" } },
+-- The tabs, in order, and the pages in each (by page title). A page no tab
+-- names goes in "More" (a tab shown only when something is in it).
+local TABS = {
+	{ name = "General", pages = { "General", "Sections", "Profiles" } },
+	{ name = "Frames", pages = { "Unit Frames", "Party & Raid", "Nameplates", "Action Bars", "Minimap", "Moving Frames" } },
+	{ name = "Look", pages = { "Skins", "Tooltip", "Info & Data Bars" } },
 	{ name = "Gameplay", pages = { "Quests", "Helpers", "Combat", "Threat Meter", "Reminders", "Rare Alerts", "Fishing", "Social" } },
 	{ name = "PvP", pages = { "World PvP", "Battlegrounds" } },
 	{ name = "History", pages = { "Runs", "Inventory" } },
 }
 local OTHER = "More"
-StzxUI.OPTION_FOLDERS = FOLDERS
+StzxUI.OPTION_TABS = TABS
 
--- Which folder a page sits in (nil for General, Sections and Profiles).
-function StzxUI:OptionFolderOf(title)
-	if title == "General" or title == "Sections" or title == "Profiles" then return nil end
-	for _, folder in ipairs(FOLDERS) do
-		for _, page in ipairs(folder.pages) do
-			if page == title then return folder.name end
+-- Which tab a page sits in.
+function StzxUI:OptionTabOf(title)
+	for _, tab in ipairs(TABS) do
+		for _, page in ipairs(tab.pages) do
+			if page == title then return tab.name end
 		end
 	end
 	return OTHER
 end
 
+-- Every page that has something on it, in tab order (and each tab's own
+-- order); pages no tab names come last.
 function StzxUI:OptionPagesInOrder()
-	local first, middle, last = {}, {}, {}
+	local byTitle = {}
 	for _, entry in ipairs(self.optionPages) do
-		if entry.title == "General" or entry.title == "Sections" then
-			first[#first + 1] = entry
-		elseif entry.title == "Profiles" then
-			last[#last + 1] = entry
-		elseif #entry.items > 0 then
-			middle[#middle + 1] = entry
+		if #entry.items > 0 then byTitle[entry.title] = entry end
+	end
+	local list, placed = {}, {}
+	for _, tab in ipairs(TABS) do
+		for _, title in ipairs(tab.pages) do
+			if byTitle[title] then
+				list[#list + 1] = byTitle[title]
+				placed[title] = true
+			end
 		end
 	end
-	table.sort(first, function(a, b) return a.title == "General" and b.title ~= "General" end)
-	local list = {}
-	for _, group in ipairs({ first, middle, last }) do
-		for _, entry in ipairs(group) do list[#list + 1] = entry end
+	for _, entry in ipairs(self.optionPages) do
+		if byTitle[entry.title] and not placed[entry.title] then list[#list + 1] = entry end
 	end
 	return list
 end
@@ -313,58 +317,68 @@ function StzxUI:RefreshOptionsWindow()
 	end
 	window.content:SetHeight(math.max(y + 10, 1))
 	window.scroll:SetVerticalScroll(0)
-	for _, b in ipairs(window.tabs) do
-		b.selected:SetShown(b.entry == current and not (query and query:match("%S")))
+	local searching = query and query:match("%S")
+	for _, b in ipairs(window.pageButtons) do
+		b.selected:SetShown(b.entry == current and not searching)
 	end
 end
 
--- Lay out the sidebar: top pages, each folder (its pages under it when open), Profiles.
-local SIDE_TOP, SIDE_STEP, INDENT = -76, 26, 16
-local function LayoutSidebar()
+-- The tab strip: the open tab lit with an accent line; "More" only if it has pages.
+-- The sidebar: the open tab's pages, one under another.
+local SIDE_TOP, SIDE_STEP = -(TOP_BAR + TAB_H + 44), 26
+local function Layout()
 	if not window then return end
-	local y = SIDE_TOP
-	local function Put(button, indent)
-		button:ClearAllPoints()
-		button:SetPoint("TOPLEFT", 6 + (indent or 0), y)
-		button:SetWidth(SIDEBAR - 12 - (indent or 0))
-		button:Show()
-		y = y - SIDE_STEP
-	end
-	for _, b in ipairs(window.tabs) do b:Hide() end
-	for _, b in ipairs(window.tabs) do
-		if not b.folder and b.entry.title ~= "Profiles" then Put(b) end
-	end
-	for _, folder in ipairs(window.folders) do
-		if #folder.pages > 0 then
-			local open = folder.name == openFolder
-			folder.button.sign:SetTexture(open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
-			Put(folder.button)
-			if open then
-				for _, b in ipairs(folder.pages) do Put(b, INDENT) end
-			end
+	local x = 12
+	for _, tab in ipairs(window.tabButtons) do
+		if #tab.pages > 0 then
+			tab:ClearAllPoints()
+			tab:SetPoint("TOPLEFT", window, "TOPLEFT", x, -TOP_BAR)
+			tab:Show()
+			x = x + TAB_W
+			local open = tab.name == openTab
+			tab.selected:SetShown(open)
+			tab.mark:SetShown(open)
+			if open then tab.text:SetTextColor(1, 1, 1) else tab.text:SetTextColor(0.65, 0.67, 0.72) end
 		else
-			folder.button:Hide()
+			tab:Hide()
 		end
 	end
-	for _, b in ipairs(window.tabs) do
-		if b.entry.title == "Profiles" then Put(b) end
+	for _, b in ipairs(window.pageButtons) do b:Hide() end
+	local y = SIDE_TOP
+	for _, tab in ipairs(window.tabButtons) do
+		if tab.name == openTab then
+			for _, b in ipairs(tab.pages) do
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", 6, y)
+				b:Show()
+				y = y - SIDE_STEP
+			end
+		end
 	end
 end
 
--- Open one folder (and close the others); the open one again closes it.
-function StzxUI:ToggleOptionFolder(name)
-	openFolder = (openFolder ~= name) and name or nil
-	LayoutSidebar()
+-- Open a tab: the page you last had open in it, or its first page.
+function StzxUI:ShowOptionsTab(name)
+	if not window then return end
+	for _, tab in ipairs(window.tabButtons) do
+		if tab.name == name and tab.pages[1] then
+			self:ShowOptionsPage(lastPageInTab[name] or tab.pages[1].entry.title)
+			return
+		end
+	end
 end
 
+-- Open a page by title (its tab opens with it).
 function StzxUI:ShowOptionsPage(title)
 	if not window then return end
 	for _, entry in ipairs(self:OptionPagesInOrder()) do
 		if entry.title == title then current = entry end
 	end
-	local folder = current and self:OptionFolderOf(current.title)
-	if folder then openFolder = folder end -- the page's folder stays open
-	LayoutSidebar()
+	if current then
+		openTab = self:OptionTabOf(current.title)
+		lastPageInTab[openTab] = current.title
+	end
+	Layout()
 	window.search:SetText("")
 	self:RefreshOptionsWindow()
 end
@@ -392,8 +406,19 @@ local function Build()
 	bg:SetAllPoints()
 	local back = StzxUI.BACKGROUND -- a touch lighter than windows behind it
 	bg:SetColorTexture(back.r + 0.02, back.g + 0.02, back.b + 0.03, 0.97)
+	-- The tab strip under the wordmark, a hairline under it, then the sidebar.
+	local strip = f:CreateTexture(nil, "BORDER")
+	strip:SetPoint("TOPLEFT", 0, -TOP_BAR)
+	strip:SetPoint("TOPRIGHT", 0, -TOP_BAR)
+	strip:SetHeight(TAB_H)
+	strip:SetColorTexture(0.06, 0.07, 0.09, 1)
+	local under = f:CreateTexture(nil, "ARTWORK")
+	under:SetPoint("TOPLEFT", 0, -(TOP_BAR + TAB_H))
+	under:SetPoint("TOPRIGHT", 0, -(TOP_BAR + TAB_H))
+	under:SetHeight(1)
+	under:SetColorTexture(1, 1, 1, 0.08)
 	local side = f:CreateTexture(nil, "BORDER")
-	side:SetPoint("TOPLEFT", 0, -36)
+	side:SetPoint("TOPLEFT", 0, -(TOP_BAR + TAB_H))
 	side:SetPoint("BOTTOMLEFT")
 	side:SetWidth(SIDEBAR)
 	side:SetColorTexture(0.08, 0.09, 0.12, 1)
@@ -417,7 +442,7 @@ local function Build()
 	-- Search.
 	local search = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
 	search:SetSize(SIDEBAR - 28, 22)
-	search:SetPoint("TOPLEFT", 18, -46)
+	search:SetPoint("TOPLEFT", 18, -(TOP_BAR + TAB_H + 10))
 	search:SetAutoFocus(false)
 	search:SetScript("OnTextChanged", function() StzxUI:RefreshOptionsWindow() end)
 	search:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
@@ -427,67 +452,55 @@ local function Build()
 	hint:SetText("Search")
 	search:HookScript("OnTextChanged", function(self) hint:SetShown(self:GetText() == "") end)
 
-	-- Sidebar: a button per page, and a button per folder (laid out by LayoutSidebar).
-	local function SideButton(label)
+	-- A tab per entry in TABS (plus "More"), and a sidebar button per page.
+	f.tabButtons = {}
+	local tabByName = {}
+	local specs = {}
+	for _, spec in ipairs(TABS) do specs[#specs + 1] = spec end
+	specs[#specs + 1] = { name = OTHER, pages = {} }
+	for _, spec in ipairs(specs) do
+		local tab = CreateFrame("Button", nil, f)
+		tab:SetSize(TAB_W, TAB_H)
+		tab.name, tab.pages = spec.name, {}
+		tab.text = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		tab.text:SetPoint("CENTER", 0, 1)
+		tab.text:SetText(spec.name)
+		local hover = tab:CreateTexture(nil, "HIGHLIGHT")
+		hover:SetAllPoints()
+		hover:SetColorTexture(1, 1, 1, 0.06)
+		-- The open tab: a soft accent wash and an accent line along its bottom.
+		tab.selected = tab:CreateTexture(nil, "BACKGROUND")
+		tab.selected:SetAllPoints()
+		tab.selected:SetColorTexture(A.r, A.g, A.b, 0.12)
+		local mark = tab:CreateTexture(nil, "ARTWORK")
+		mark:SetPoint("BOTTOMLEFT", 4, 0)
+		mark:SetPoint("BOTTOMRIGHT", -4, 0)
+		mark:SetHeight(2)
+		mark:SetColorTexture(A.r, A.g, A.b, 1)
+		tab.mark = mark
+		tab:SetScript("OnClick", function() StzxUI:ShowOptionsTab(spec.name) end)
+		f.tabButtons[#f.tabButtons + 1] = tab
+		tabByName[spec.name] = tab
+	end
+	f.pageButtons = {}
+	for i, entry in ipairs(StzxUI:OptionPagesInOrder()) do -- already in each tab's order
 		local b = CreateFrame("Button", nil, f)
 		b:SetSize(SIDEBAR - 12, 24)
 		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		b.text:SetPoint("LEFT", 10, 0)
-		b.text:SetText(label)
+		b.text:SetText(entry.title)
 		local hover = b:CreateTexture(nil, "HIGHLIGHT")
 		hover:SetAllPoints()
 		hover:SetColorTexture(1, 1, 1, 0.06)
-		return b
-	end
-	f.folders = {}
-	local folderByName = {}
-	for _, spec in ipairs(FOLDERS) do
-		local folder = { name = spec.name, pages = {} }
-		f.folders[#f.folders + 1] = folder
-		folderByName[spec.name] = folder
-	end
-	local other = { name = OTHER, pages = {} }
-	f.folders[#f.folders + 1] = other
-	folderByName[OTHER] = other
-	for _, folder in ipairs(f.folders) do
-		local b = SideButton(folder.name)
-		b.text:SetPoint("LEFT", 26, 0)
-		b.text:SetTextColor(A.r, A.g, A.b)
-		b.sign = b:CreateTexture(nil, "OVERLAY")
-		b.sign:SetSize(14, 14)
-		b.sign:SetPoint("LEFT", 8, 0)
-		b:SetScript("OnClick", function() StzxUI:ToggleOptionFolder(folder.name) end)
-		folder.button = b
-	end
-	f.tabs = {}
-	for i, entry in ipairs(StzxUI:OptionPagesInOrder()) do
-		local b = SideButton(entry.title)
 		b.entry = entry
 		b.selected = b:CreateTexture(nil, "BACKGROUND")
 		b.selected:SetAllPoints()
 		b.selected:SetColorTexture(A.r, A.g, A.b, 0.25)
 		b.selected:Hide()
 		b:SetScript("OnClick", function() StzxUI:ShowOptionsPage(entry.title) end)
-		local folderName = StzxUI:OptionFolderOf(entry.title)
-		if folderName then
-			b.folder = folderByName[folderName]
-			table.insert(b.folder.pages, b)
-		end
-		f.tabs[i] = b
-	end
-	-- Pages inside a folder in the folder's own order (unknown ones at the end).
-	for _, folder in ipairs(f.folders) do
-		local order = {}
-		for _, spec in ipairs(FOLDERS) do
-			if spec.name == folder.name then
-				for n, pageTitle in ipairs(spec.pages) do order[pageTitle] = n end
-			end
-		end
-		table.sort(folder.pages, function(a, b)
-			local oa, ob = order[a.entry.title] or 99, order[b.entry.title] or 99
-			if oa ~= ob then return oa < ob end
-			return a.entry.title < b.entry.title
-		end)
+		b.tab = tabByName[StzxUI:OptionTabOf(entry.title)]
+		table.insert(b.tab.pages, b)
+		f.pageButtons[i] = b
 	end
 
 	-- Quick buttons at the bottom of the sidebar.
@@ -504,10 +517,10 @@ local function Build()
 
 	-- The page: a scrolling area (mouse wheel).
 	f.pageTitle = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-	f.pageTitle:SetPoint("TOPLEFT", SIDEBAR + 20, -46)
+	f.pageTitle:SetPoint("TOPLEFT", SIDEBAR + 20, -(TOP_BAR + TAB_H + 10))
 	f.pageTitle:SetTextColor(1, 1, 1)
 	local scroll = CreateFrame("ScrollFrame", nil, f)
-	scroll:SetPoint("TOPLEFT", SIDEBAR + 16, -80)
+	scroll:SetPoint("TOPLEFT", SIDEBAR + 16, -(TOP_BAR + TAB_H + 44))
 	scroll:SetPoint("BOTTOMRIGHT", -16, 12)
 	scroll:EnableMouseWheel(true)
 	scroll:SetScript("OnMouseWheel", function(self, delta)
@@ -520,7 +533,7 @@ local function Build()
 	scroll:SetScrollChild(content)
 	f.scroll, f.content = scroll, content
 	window = f
-	LayoutSidebar()
+	Layout()
 	return f
 end
 

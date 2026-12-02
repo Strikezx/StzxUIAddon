@@ -8,5 +8,6 @@
 ## Dependencies: StzxUI
 ## SavedVariables: StzxUIWindowsDB
 
-BlizzardFrames.lua
+# Windows first: its part leads the Moving Frames page (then move mode, then Blizzard frames).
 Windows.lua
+BlizzardFrames.lua

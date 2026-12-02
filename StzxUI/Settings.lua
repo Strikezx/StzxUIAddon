@@ -43,11 +43,17 @@ function StzxUI:NoteOption(page, item)
 	table.insert(entry.items, item)
 end
 
--- A sub-page under StzxUI, e.g. StzxUI > Social.
+-- A sub-page under StzxUI, e.g. StzxUI > Social. Pages are shared by title:
+-- asking for a page that already exists hands back that page, so different
+-- parts of StzxUI can each add a headed part to one page (Moving Frames gets
+-- Blizzard's windows, move mode and Blizzard frames; General gets Welcome).
 function StzxUI:AddSettingsPage(title)
+	self.pagesByTitle = self.pagesByTitle or {}
+	if self.pagesByTitle[title] then return self.pagesByTitle[title] end
 	local page, layout = Settings.RegisterVerticalLayoutSubcategory(self.settingsCategory, title)
 	self.layouts[page] = layout
 	self:NoteOptionPage(page, title)
+	self.pagesByTitle[title] = page
 	return page
 end
 
@@ -239,31 +245,43 @@ function StzxUI:CreateSettingsPanel()
 	self.generalPage = general
 	self.layouts = { [general] = layout }
 	self:NoteOptionPage(general, "General")
+	self.pagesByTitle = { General = general } -- so StzxUI:AddSettingsPage("General") finds it (Welcome adds to it)
 	category = general
 
 	-- The core's own options live in StzxUIDB.core (same on every character).
 	local core = { name = "Core", db = self.db.core, defaults = self.CORE_DEFAULTS }
 
-	self:AddHeader(category, "Move mode")
-	self:AddButton(category, "Move StzxUI frames", "Unlock",
-		function() self:EnterMoveMode() end,
-		"Shows every StzxUI frame with a label so you can drag it into place. Type /stzx move to do the same.")
-	self:AddCheckbox(category, core, "snapToGrid", "Snap to grid",
-		"Frames line up with the grid as you drop them. Hold Shift while dragging to place freely.")
-	self:AddCheckbox(category, core, "snapToFrames", "Snap to other frames",
-		"A frame dropped close to another lines up with its edges or centre. Hold Shift to place freely.")
-	self:AddCheckbox(category, core, "withEditMode", "Open with Edit Mode",
-		"Opening Blizzard's Edit Mode opens StzxUI move mode too, so you can place both at once. "
-		.. "While both are open, StzxUI uses Edit Mode's grid size and its frames snap to Blizzard's.")
-	self:AddSlider(category, core, "gridSize", "Grid size",
-		"Space between grid lines in move mode.", 8, 64, 8,
-		function(value) return ("%d px"):format(value) end,
-		function() self:RefreshGrid() end)
-
 	self:AddHeader(category, "General")
 	self:AddAccentChoice(category, "Core")
 	self:AddCheckbox(category, core, "chatMessages", "Show StzxUI notices in chat",
 		"Short messages such as \"Declined a duel from ...\". Replies to /stzx commands always show.")
+	-- Move mode's options live on the Moving Frames page: see AddMoveModeOptions.
+end
+
+-- Move mode's options, as a headed part of the Moving Frames page. Added once.
+-- The page reads: Blizzard's windows, Move mode, Blizzard frames (the frames
+-- move mode can also place). So BlizzardFrames.lua calls this just before its
+-- own part; if that section is off, FinishSettingsPanel adds it at login.
+function StzxUI:AddMoveModeOptions()
+	if self.moveModeOptionsAdded then return end
+	self.moveModeOptionsAdded = true
+	local page = self:AddSettingsPage("Moving Frames")
+	local core = { name = "Core", db = self.db.core, defaults = self.CORE_DEFAULTS }
+	self:AddHeader(page, "Move mode", "Drag StzxUI's own frames into place.")
+	self:AddButton(page, "Move StzxUI frames", "Unlock",
+		function() self:EnterMoveMode() end,
+		"Shows every StzxUI frame with a label so you can drag it into place. Type /stzx move to do the same.")
+	self:AddCheckbox(page, core, "snapToGrid", "Snap to grid",
+		"Frames line up with the grid as you drop them. Hold Shift while dragging to place freely.")
+	self:AddCheckbox(page, core, "snapToFrames", "Snap to other frames",
+		"A frame dropped close to another lines up with its edges or centre. Hold Shift to place freely.")
+	self:AddCheckbox(page, core, "withEditMode", "Open with Edit Mode",
+		"Opening Blizzard's Edit Mode opens StzxUI move mode too, so you can place both at once. "
+		.. "While both are open, StzxUI uses Edit Mode's grid size and its frames snap to Blizzard's.")
+	self:AddSlider(page, core, "gridSize", "Grid size",
+		"Space between grid lines in move mode.", 8, 64, 8,
+		function(value) return ("%d px"):format(value) end,
+		function() self:RefreshGrid() end)
 end
 
 ---------------------------------------------------------------------------
@@ -451,6 +469,7 @@ end
 
 function StzxUI:FinishSettingsPanel()
 	if self.settingsRegistered or not self.settingsCategory then return end
+	self:AddMoveModeOptions() -- if the Blizzard Frames section is off, nobody added it yet
 	AddSectionSwitches(self)
 	AddProfilesPage(self)
 	Settings.RegisterAddOnCategory(self.settingsCategory)

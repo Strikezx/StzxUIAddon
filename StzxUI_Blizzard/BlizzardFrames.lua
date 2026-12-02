@@ -47,17 +47,19 @@ local BlizzardFrames = StzxUI:NewModule("BlizzardFrames", ADDON_NAME, defaults, 
 BlizzardFrames.FRAMES = FRAMES
 
 function BlizzardFrames:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Blizzard Frames")
-	StzxUI:AddHeader(page, "Movable in StzxUI move mode",
+	-- Shared page: Blizzard's windows (Windows.lua), then move mode, then this part.
+	local page = StzxUI:AddSettingsPage("Moving Frames")
+	StzxUI:AddMoveModeOptions()
+	StzxUI:AddHeader(page, "Blizzard frames in move mode",
 		"These Blizzard frames get a box in move mode (the Blizzard group). Everything else Blizzard "
-		.. "places is in Edit Mode, which opens StzxUI move mode with it. Switching one off puts it back after a reload.")
+		.. "places is in Edit Mode, which opens StzxUI move mode with it. In move mode, the mouse wheel resizes a box "
+		.. "and right-click puts it back. Switching one off puts it back after a reload.")
 	for _, spec in ipairs(FRAMES) do
 		StzxUI:AddCheckbox(page, self, spec.option, spec.label, nil, function()
 			StzxUI:AskReload(("%s goes back to Blizzard's spot (or becomes movable) after a reload."):format(spec.label))
 		end)
 	end
-	StzxUI:AddButton(page, "Place them", "Move mode", function() StzxUI:EnterMoveMode() end,
-		"Drag the boxes in the Blizzard group. Mouse wheel resizes; right-click puts one back.")
+	-- (No "Place them" button here any more: move mode's Unlock button sits just above.)
 end
 
 function BlizzardFrames:OnEnable()

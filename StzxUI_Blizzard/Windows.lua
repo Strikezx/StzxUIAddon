@@ -221,7 +221,7 @@ StzxUI.slashCommands.windows = {
 
 function Windows:OnInitialize()
 	Store()
-	local page = StzxUI:AddSettingsPage("Moving Windows")
+	local page = StzxUI:AddSettingsPage("Moving Frames") -- shared: move mode and Blizzard frames follow
 	StzxUI:AddHeader(page, "Blizzard's windows",
 		"Character, spellbook, social, quest log, bank, mail, merchant, trainers, auction house and more, plus "
 		.. "StzxUI's own windows. Drag an empty part of a window (the title or edge). Some windows are locked by "

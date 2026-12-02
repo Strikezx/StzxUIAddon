@@ -1089,7 +1089,7 @@ local Social, Info = StzxUI:GetModule("Social"), StzxUI:GetModule("Info")
 check(StzxUI.version == "dev", "version placeholder shows as dev")
 check(Social.enabled and Info.enabled, "Social and Info started")
 check(log.registered == "StzxUI", "settings registered at login")
-check(Category("Social") and Category("Info") and Category("Profiles"), "Social, Info and Profiles pages exist")
+check(Category("Social") and Category("Info & Data Bars") and Category("Profiles"), "Social, Info & Data Bars and Profiles pages exist")
 do -- The Social page is split into three headed parts.
 	local headers = {}
 	for _, page in ipairs(StzxUI.optionPages) do
@@ -1102,7 +1102,8 @@ do -- The Social page is split into three headed parts.
 	check(table.concat(headers, ",") == "Duels,Etiquette,Mail", "Social page: Duels, Etiquette and Mail headings, in that order")
 end
 check(log.settings.STZXUI_SECTION_SOCIAL and log.settings.STZXUI_SECTION_INFO, "a section switch per module")
-check(Button("General", "Move StzxUI frames"), "move mode button on the General page")
+check(Button("Moving Frames", "Move StzxUI frames") and not Button("General", "Move StzxUI frames"),
+	"move mode button on the Moving Frames page (not General any more)")
 check(log.settings.STZXUI_CORE_SNAPTOGRID and log.settings.STZXUI_CORE_GRIDSIZE, "snap and grid size options")
 
 ---------------------------------------------------------------------------
@@ -1195,7 +1196,7 @@ inCombat = true; SlashCmdList.STZXUI("move"); inCombat = false
 check(not StzxUI.moveMode and lastPrint():find("combat", 1, true), "move mode refused in combat")
 
 SettingsPanel.shown = true
-Button("General", "Move StzxUI frames").click()
+Button("Moving Frames", "Move StzxUI frames").click()
 check(StzxUI.moveMode and log.settingsClosed == 1, "Unlock button opens move mode and closes the options")
 check(statsHolder.overlay.shown and StzxUIMoveToolbar.shown, "boxes and toolbar shown")
 check(StzxUIMoveToolbar.snap:GetChecked() == true, "toolbar shows snapping on")
@@ -1414,8 +1415,15 @@ log.settings.STZXUI_SECTION_REMINDERS:SetValue(false)
 log.settings.STZXUI_SECTION_WORLDPVP:SetValue(false)
 log.settings.STZXUI_SECTION_THREATMETER:SetValue(false)
 Reload()
-check(not StzxUI:GetModule("Info").active and StzxUI.movers.InfoStats == nil and not Category("Info"), "Info stays off: no frames, no page")
+check(not StzxUI:GetModule("Info").active and StzxUI.movers.InfoStats == nil and not Category("Info & Data Bars"), "Info stays off: no frames, no page")
 check(log.settings.STZXUI_SECTION_INFO:GetValue() == false, "its switch shows off")
+do -- Blizzard Frames is off too: move mode's options still show, once, on Moving Frames.
+	local count = 0
+	for _, init in ipairs(Category("Moving Frames").layout.initializers) do
+		if init.kind == "button" and init.name == "Move StzxUI frames" then count = count + 1 end
+	end
+	check(count == 1, "Blizzard Frames section off: move mode's options are still on the Moving Frames page, once")
+end
 SlashCmdList.STZXUI("move")
 check(not StzxUI.moveMode and lastPrint():find("nothing to move", 1, true), "move mode explains when there's nothing to move")
 log.settings.STZXUI_SECTION_INFO:SetValue(true)
@@ -3091,7 +3099,7 @@ end
 ---------------------------------------------------------------------------
 StartGame(nil)
 local BF = StzxUI:GetModule("BlizzardFrames")
-check(BF.enabled and Category("Blizzard Frames") and #BF.FRAMES == 6, "Blizzard Frames section with six frames")
+check(BF.enabled and Category("Moving Frames") and #BF.FRAMES == 6, "Blizzard Frames section with six frames (on the Moving Frames page)")
 local errBox, alertBox = StzxUI.movers.BlizzErrors, StzxUI.movers.BlizzAlerts
 check(errBox and errBox.category == "Blizzard" and UIErrorsFrame.points[1].point == "TOP"
 	and UIErrorsFrame.points[1].rel == errBox, "error messages hang from the top of their box")
@@ -3797,26 +3805,51 @@ SlashCmdList.STZXUI("")
 local OW = StzxUIOptions
 check(OW and OW.shown and OW.pageTitle.text == "General", "/stzx opens StzxUI's own window on General")
 local titles = {}
-for i, tab in ipairs(OW.tabs) do titles[i] = tab.entry.title end
-check(titles[1] == "General" and titles[2] == "Sections" and titles[#titles] == "Profiles" and #titles >= 12,
-	"sidebar: General, Sections, every section's page, Profiles last")
-do -- Sidebar folders: one open at a time; the page you're on keeps its folder open.
-	local byTitle, folders = {}, {}
-	for _, tab in ipairs(OW.tabs) do byTitle[tab.entry.title] = tab end
-	for _, folder in ipairs(OW.folders) do folders[folder.name] = folder end
-	check(#folders.More.pages == 0 and not folders.More.button.shown, "every section's page sits in a named folder")
-	check(byTitle.General.shown and byTitle.Profiles.shown and not byTitle.Skins.shown and folders.Look.button.shown,
-		"sidebar opens with the folders closed")
+for i, b in ipairs(OW.pageButtons) do titles[i] = b.entry.title end
+check(titles[1] == "General" and titles[2] == "Sections" and titles[3] == "Profiles" and titles[4] == "Unit Frames"
+	and #titles >= 12, "pages in tab order: General's three first, then Frames' pages")
+do -- Tabs along the top; the sidebar lists the open tab's pages only.
+	local byTitle, tabs = {}, {}
+	for _, b in ipairs(OW.pageButtons) do byTitle[b.entry.title] = b end
+	for _, tab in ipairs(OW.tabButtons) do tabs[tab.name] = tab end
+	check(#tabs.More.pages == 0 and not tabs.More.shown, "every page sits in a named tab (no More tab)")
+	check(tabs.General.shown and tabs.Frames.shown and tabs.History.shown
+		and tabs.Frames.points[1].x > tabs.General.points[1].x and tabs.Look.points[1].x > tabs.Frames.points[1].x,
+		"tabs in a row along the top: General, Frames, Look ...")
+	check(tabs.General.selected.shown and not tabs.Frames.selected.shown, "the General tab is open")
+	check(byTitle.General.shown and byTitle.Sections.shown and byTitle.Profiles.shown and not byTitle.Skins.shown
+		and not byTitle["Unit Frames"].shown, "the sidebar shows only General's pages")
 	StzxUI:ShowOptionsPage("Nameplates")
-	check(byTitle.Nameplates.shown and byTitle["Unit Frames"].shown and not byTitle.Skins.shown,
-		"a page's folder opens with it (Frames)")
-	StzxUI:ToggleOptionFolder("Gameplay")
-	check(byTitle.Helpers.shown and byTitle.Reminders.shown and not byTitle.Nameplates.shown, "opening a folder closes the other")
+	check(tabs.Frames.selected.shown and not tabs.General.selected.shown and byTitle.Nameplates.shown
+		and byTitle["Unit Frames"].shown and not byTitle.General.shown, "opening a page opens its tab (Frames)")
+	StzxUI:ShowOptionsTab("Gameplay")
+	check(OW.pageTitle.text == "Quests" and byTitle.Helpers.shown and not byTitle.Nameplates.shown,
+		"a tab opens on its first page")
 	local lowest = 0
-	for _, tab in ipairs(OW.tabs) do if tab.shown then lowest = math.min(lowest, tab.points[1].y) end end
-	check(lowest > -(OW.h - 70 - 24), "...and the list fits above the Move mode and Test frames buttons")
-	StzxUI:ToggleOptionFolder("Gameplay")
-	check(not byTitle.Helpers.shown, "clicking an open folder closes it")
+	for _, b in ipairs(OW.pageButtons) do if b.shown then lowest = math.min(lowest, b.points[1].y) end end
+	check(lowest > -(OW.h - 70 - 24), "...and the biggest tab's list fits above the Move mode and Test frames buttons")
+	StzxUI:ShowOptionsTab("Frames")
+	check(OW.pageTitle.text == "Nameplates", "...and each tab remembers the page you had open in it")
+	Script(tabs.Look, "OnClick")
+	check(tabs.Look.selected.shown and byTitle["Info & Data Bars"].shown and not byTitle.Welcome,
+		"clicking a tab opens it; Look has Info & Data Bars, Welcome is no page of its own")
+	-- Moved options: Welcome on General; move mode with the Blizzard windows and frames.
+	local function Headers(title)
+		local list = {}
+		for _, b in ipairs(OW.pageButtons) do
+			if b.entry.title == title then
+				for _, item in ipairs(b.entry.items) do
+					if item.kind == "header" then list[#list + 1] = item.label end
+				end
+			end
+		end
+		return table.concat(list, ",")
+	end
+	check(Headers("General") == "General,Welcome screen", "General page: General, then the welcome screen")
+	check(Headers("Moving Frames") == "Blizzard's windows,Move mode,Blizzard frames in move mode",
+		"Moving Frames page: Blizzard's windows, move mode, Blizzard frames, in that order")
+	check(not byTitle["Moving Windows"] and not byTitle["Blizzard Frames"] and not byTitle.Info,
+		"the old Moving Windows, Blizzard Frames and Info pages are gone")
 	StzxUI:ShowOptionsPage("General")
 end
 -- Find a shown row by its label.

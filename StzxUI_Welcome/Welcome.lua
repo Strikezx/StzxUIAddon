@@ -151,7 +151,8 @@ local function Show()
 end
 
 function Welcome:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Welcome")
+	-- A headed part of the General page (pages are shared by title).
+	local page = StzxUI:AddSettingsPage("General")
 	StzxUI:AddHeader(page, "Welcome screen", "StzxUI's splash: the hex mark and the slash-command cards.")
 	StzxUI:AddCheckbox(page, self, "showOnLogin", "Show when you log in",
 		"It opens a beat after the loading screen; a click or Esc closes it.")

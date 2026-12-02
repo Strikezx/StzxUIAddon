@@ -5,6 +5,8 @@
 ### Changed
 - Starter layouts: Strikezx's StzxUI profile and Edit Mode layout updated (Profiles page). The Edit Mode layout pins the main action bars to the bottom of the screen and moves the buffs, quest tracker, tooltip, cast bar and Cooldown Manager; the StzxUI profile turns on the newer features (nameplate aura row, rare glow and alerts, layer readout, fishing easy cast and auto lure) and moves a few frames.
 - Social options: split into three headed parts, Duels, Etiquette (thanking players who buff you) and Mail.
+- Options window: the folders are now tabs along the top (General, Frames, Look, Gameplay, PvP, History); the sidebar lists only the open tab's pages, and each tab remembers the page you last had open in it. The window is shorter (540 instead of 600). General, Sections and Profiles sit in the General tab.
+- Options pages: the welcome screen's options are a part of the General page (no Welcome page of its own); Info is now "Info & Data Bars"; Moving Windows, move mode (from the General page) and Blizzard Frames are one "Moving Frames" page under Frames, reading Blizzard's windows, Move mode, Blizzard frames in move mode.
 - Options window: Fishing moved from the History folder to Gameplay. The window is a little taller (600 instead of 560) so the Gameplay folder's longer list still fits above the Move mode and Test frames buttons.
 
 ### Added

@@ -52,7 +52,7 @@ local Info = StzxUI:NewModule("Info", ADDON_NAME, {
 	barRares = "LEFT",
 	textSize = 13,
 }, {
-	title = "Info",
+	title = "Info & Data Bars",
 	description = "Readouts in a bar across the top of the screen: levelling, hearthstone, coordinates, gold, bags, "
 		.. "durability, FPS, latency and clock.",
 })
@@ -754,7 +754,7 @@ Info.Refresh = Refresh
 local SIDES = { { "LEFT", "Left" }, { "CENTER", "Centre" }, { "RIGHT", "Right" } }
 
 function Info:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Info")
+	local page = StzxUI:AddSettingsPage("Info & Data Bars")
 	StzxUI:AddHeader(page, "Info bar", "A bar across the top of the screen that holds the readouts below.")
 	StzxUI:AddCheckbox(page, self, "topBar", "Show the info bar",
 		"Off: each readout sits on its own; place them in move mode.", Refresh)
