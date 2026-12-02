@@ -12,8 +12,9 @@ Helpers.lua
 Combat.lua
 ThreatMeter.lua
 Reminders.lua
-Battlegrounds.lua
+# WorldPvP before Battlegrounds: its part comes first on the PvP page.
 WorldPvP.lua
+Battlegrounds.lua
 Rares.lua
 RarePins.lua
 RarePins.xml

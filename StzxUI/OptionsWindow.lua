@@ -47,8 +47,8 @@ local TABS = {
 	{ name = "General", pages = { "General", "Sections", "Profiles" } },
 	{ name = "Frames", pages = { "Unit Frames", "Party & Raid", "Nameplates", "Action Bars", "Minimap", "Moving Frames" } },
 	{ name = "Look", pages = { "Skins", "Tooltip", "Info & Data Bars" } },
-	{ name = "Gameplay", pages = { "Quests", "Helpers", "Combat", "Threat Meter", "Reminders", "Rare Alerts", "Fishing", "Social" } },
-	{ name = "PvP", pages = { "World PvP", "Battlegrounds" } },
+	{ name = "Gameplay", pages = { "Quests", "Helpers", "Combat", "Reminders", "Rare Alerts", "Fishing", "Social" } },
+	{ name = "PvP", pages = { "PvP" } },
 	{ name = "History", pages = { "Runs", "Inventory" } },
 }
 local OTHER = "More"

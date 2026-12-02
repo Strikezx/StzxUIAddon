@@ -10,7 +10,7 @@
 --                    the middle of the screen, a sound and a chat line (at
 --                    most once a minute per name), and their tooltip says so.
 --                    /stzx kos add Name Surname, /stzx kos remove ..., or the
---                    button on the World PvP page to edit the whole list.
+--                    button on the PvP page to edit the whole list.
 --
 -- Forever note: in fights and PvP the game can hide players' names and
 -- classes from addons. StzxUI only notes what the game shows it (StzxUI.Plain),
@@ -293,7 +293,7 @@ end
 ---------------------------------------------------------------------------
 
 function WorldPvP:OnInitialize()
-	local page = StzxUI:AddSettingsPage("World PvP")
+	local page = StzxUI:AddSettingsPage("PvP") -- shared with Battlegrounds (after this part)
 	StzxUI:AddHeader(page, "Enemies nearby")
 	StzxUI:AddCheckbox(page, self, "nearby", "Show enemy players nearby",
 		"A small list of enemy players you've seen (their nameplate, your target or your mouse). "

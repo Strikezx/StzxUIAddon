@@ -3850,6 +3850,11 @@ do -- Tabs along the top; the sidebar lists the open tab's pages only.
 		"Moving Frames page: Blizzard's windows, move mode, Blizzard frames, in that order")
 	check(not byTitle["Moving Windows"] and not byTitle["Blizzard Frames"] and not byTitle.Info,
 		"the old Moving Windows, Blizzard Frames and Info pages are gone")
+	check(Headers("Combat") == "Combat timer,Pet,Taunts, interrupts and other cooldowns,Healers' mana,Threat,"
+		.. "Threat meter,Threat warning", "Combat page: the threat meter's parts follow Combat's Threat part")
+	check(Headers("PvP") == "Enemies nearby,Kill on sight,Battlegrounds", "PvP page: World PvP's parts, then Battlegrounds")
+	check(not byTitle["Threat Meter"] and not byTitle["World PvP"] and not byTitle.Battlegrounds,
+		"the old Threat Meter, World PvP and Battlegrounds pages are gone")
 	StzxUI:ShowOptionsPage("General")
 end
 -- Find a shown row by its label.

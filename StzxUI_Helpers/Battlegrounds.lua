@@ -145,7 +145,8 @@ function Battlegrounds.Show()
 end
 
 function Battlegrounds:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Battlegrounds")
+	local page = StzxUI:AddSettingsPage("PvP") -- shared with World PvP (before this part)
+	StzxUI:AddHeader(page, "Battlegrounds")
 	StzxUI:AddCheckbox(page, self, "record", "Note how each battleground went",
 		"When a match ends: the battleground, win or loss, killing blows, honourable kills, deaths, honour.")
 	StzxUI:AddCheckbox(page, self, "announce", "Say in chat when one is noted", nil)

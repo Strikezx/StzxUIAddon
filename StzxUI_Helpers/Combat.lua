@@ -292,16 +292,16 @@ function Combat:OnInitialize()
 			StzxUI:Say("Blizzard's Cooldown Manager isn't available here.")
 		end
 	end, "Blizzard's own settings for it. Its icons and bars are placed with Edit Mode.")
+	StzxUI:AddHeader(page, "Healers' mana")
+	StzxUI:AddCheckbox(page, self, "healerMana", "Show my group's healers' mana",
+		"A small box in groups. Place it in move mode.", UpdateHealers)
+	StzxUI:AddCheckbox(page, self, "healersByClass", "Guess healers when nobody is marked",
+		"Shows priests, druids, shamans and paladins when no one has the healer role.", UpdateHealers)	-- Last, so the Threat Meter's parts (added to this page next) sit right under it.
 	StzxUI:AddHeader(page, "Threat")
 	StzxUI:AddCheckbox(page, self, "threatCheck", "Check whether threat is readable in fights",
 		"A moment after a fight starts and again mid-fight, StzxUI looks at your target's threat and notes "
 		.. "whether the game lets addons read it. After the fight it says so in chat: the first time, and "
 		.. "whenever the answer changes. /stzx threat shows the last fight's answer any time.")
-	StzxUI:AddHeader(page, "Healers' mana")
-	StzxUI:AddCheckbox(page, self, "healerMana", "Show my group's healers' mana",
-		"A small box in groups. Place it in move mode.", UpdateHealers)
-	StzxUI:AddCheckbox(page, self, "healersByClass", "Guess healers when nobody is marked",
-		"Shows priests, druids, shamans and paladins when no one has the healer role.", UpdateHealers)
 end
 
 function Combat:OnEnable()
