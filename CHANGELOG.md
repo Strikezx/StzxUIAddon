@@ -6,6 +6,7 @@
 - Starter layouts: Strikezx's StzxUI profile and Edit Mode layout updated (Profiles page). The Edit Mode layout pins the main action bars to the bottom of the screen and moves the buffs, quest tracker, tooltip, cast bar and Cooldown Manager; the StzxUI profile turns on the newer features (nameplate aura row, rare glow and alerts, layer readout, fishing easy cast and auto lure) and moves a few frames.
 
 ### Added
+- Moving windows (Blizzard Frames section, new "Moving Windows" page): drag Blizzard's windows (character, spellbook, talents, social, quest log, gossip, merchant, trainers, mail, bank, guild bank, auction house, professions, macros, settings, calendar, LFG, Forever's Social and Legacy windows, and more) and StzxUI's own windows (options, items, runs) wherever you like; they open there again, for all characters. Ctrl + mouse wheel resizes a window. Options: only drag while holding Shift; forget a window's spot when it closes; "Put all windows back" (or `/stzx windows reset`). Windows that load later are picked up as they load. Some windows are locked by the game in a fight: those wait until it ends. The world map is left alone.
 - Welcome splash: the three command cards along the bottom of the art are now real buttons - /stzx opens StzxUI's options, /stzx move enters move mode, /stzx skins skins the remaining Blizzard windows. Each closes the splash and does its job; a hover explains each one. The welcome art leaves the band empty for them.
 
 ### Fixed

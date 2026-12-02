@@ -294,7 +294,7 @@ local NOOPS = { "SetFrameStrata", "SetToplevel", "SetClampedToScreen", "SetMovab
 	"RegisterForDrag", "RegisterForClicks", "SetDontSavePosition", "SetSwipeColor",
 	"SetJustifyH", "SetShadowOffset", "SetAutoFocus", "SetMaxLetters", "SetMultiLine", "SetFontObject",
 	"SetScrollChild", "SetOwner", "AddLine", "ClearLines", "SetSpellByID", "SetItemByID", "SetShadowColor", "SetWordWrap",
-	"SetStatusBarTexture", "EnableMouseWheel", "SetUnit", "SetReverse", "SetDrawEdge", "SetDrawBling", "SetHideCountdownNumbers" }
+	"SetStatusBarTexture", "EnableMouseWheel", "SetUserPlaced", "IsMovable", "SetUnit", "SetReverse", "SetDrawEdge", "SetDrawBling", "SetHideCountdownNumbers" }
 for _, m in ipairs(NOOPS) do Frame[m] = function() end end
 
 local function Fire(event, ...)
@@ -385,6 +385,23 @@ local function InstallClient()
 		if type(t) == "string" then t, name, fn = _G, t, name end
 		local old = t[name]
 		t[name] = function(...) local a, b = old(...); fn(...); return a, b end
+	end
+	-- Blizzard's panel manager: puts a panel at its usual spot (top left) when
+	-- it opens, and re-places every open panel when asked.
+	function ShowUIPanel(frame)
+		if not frame or frame:IsShown() then return end
+		frame:Show()
+		frame:ClearAllPoints()
+		frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116)
+	end
+	function HideUIPanel(frame) if frame then frame:Hide() end end
+	function UpdateUIPanelPositions()
+		for _, f in ipairs(frames) do
+			if f.uiPanel and f:IsShown() then
+				f:ClearAllPoints()
+				f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116)
+			end
+		end
 	end
 	function GetQuestID() return questID end
 	function UnitXP() return unitState.player.xp or 0 end
@@ -4475,6 +4492,102 @@ end)()
 	for _, u in ipairs({ "nameplate11", "nameplate12", "nameplate13", "nameplate14", "nameplate15" }) do
 		units[u], unitState[u] = nil, nil
 	end
+end)()
+
+---------------------------------------------------------------------------
+-- 41c. Moving windows (StzxUI_Blizzard/Windows.lua)
+---------------------------------------------------------------------------
+;(function()
+	StzxUIDB, StzxUIWindowsDB = nil, nil
+	_G.Questie_BaseFrame = nil
+	StartGame(nil)
+	local W = StzxUI:GetModule("Windows")
+	check(W and W.enabled and StzxUIWindowsDB and StzxUIWindowsDB.positions, "windows: on by default, positions kept account-wide")
+	-- A Blizzard window that loads later (like the character window's addon).
+	local cf = NewFrame("Frame", "CharacterFrame", UIParent)
+	cf.uiPanel = true
+	cf:SetSize(400, 500)
+	cf:Hide()
+	Fire("ADDON_LOADED", "Blizzard_Something")
+	check(cf.scripts.OnDragStart and cf.scripts.OnMouseWheel, "a window that appears later is picked up when its addon loads")
+	ShowUIPanel(cf)
+	check(cf:GetLeft() == 16, "...not moved: Blizzard places it as usual")
+	-- Drag it.
+	Script(cf, "OnDragStart")
+	check(cf.moving, "drag starts moving it")
+	cf:ClearAllPoints()
+	cf:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 600, 700)
+	Script(cf, "OnDragStop")
+	local spot = StzxUIWindowsDB.positions.CharacterFrame
+	check(not cf.moving and spot and spot.x == 600 and spot.y == 700, "...and its spot is kept when you let go")
+	HideUIPanel(cf)
+	ShowUIPanel(cf)
+	check(cf:GetLeft() == 600 and cf:GetTop() == 700, "it opens where you left it, after Blizzard has placed it")
+	UpdateUIPanelPositions()
+	check(cf:GetLeft() == 600, "...and stays there when Blizzard re-places its windows")
+	-- Ctrl + wheel resizes.
+	Script(cf, "OnMouseWheel", 1)
+	check(cf:GetScale() == 1 and not spot.scale, "the wheel alone does nothing")
+	ctrlDown = true
+	Script(cf, "OnMouseWheel", 1)
+	Script(cf, "OnMouseWheel", 1)
+	ctrlDown = false
+	check(cf:GetScale() == 1.1 and StzxUIWindowsDB.positions.CharacterFrame.scale == 1.1
+		and cf:GetLeft() == 600 and cf:GetTop() == 700, "Ctrl + wheel makes it bigger, top-left corner kept")
+	-- Shift-only dragging.
+	W.db.shiftDrag = true
+	cf.moving = false
+	Script(cf, "OnDragStart")
+	check(not cf.moving, "'only with Shift': a plain drag does nothing")
+	shiftDown = true
+	Script(cf, "OnDragStart")
+	shiftDown = false
+	check(cf.moving, "...a Shift-drag moves it")
+	Script(cf, "OnDragStop")
+	W.db.shiftDrag = false
+	-- Protected windows in a fight.
+	cf.protected, inCombat = true, true
+	cf.moving = false
+	log.prints = {}
+	Script(cf, "OnDragStart")
+	check(not cf.moving and lastPrint():find("can't be moved in a fight", 1, true), "a protected window in a fight: not moved, said why")
+	HideUIPanel(cf)
+	ShowUIPanel(cf)
+	check(cf:GetLeft() == 16, "...Blizzard's spot while the fight lasts")
+	inCombat = false
+	Fire("PLAYER_REGEN_ENABLED")
+	check(cf:GetLeft() == 600, "...moved back to your spot when it ends")
+	cf.protected = false
+	-- "Open where I left them" off: closing forgets it.
+	W.db.remember = false
+	HideUIPanel(cf)
+	check(StzxUIWindowsDB.positions.CharacterFrame == nil and cf:GetScale() == 1, "remember off: closing puts it back to Blizzard's spot and size")
+	ShowUIPanel(cf)
+	check(cf:GetLeft() == 16, "...next time it opens there")
+	W.db.remember = true
+	-- Reset.
+	Script(cf, "OnDragStart")
+	cf:ClearAllPoints()
+	cf:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 300, 400)
+	Script(cf, "OnDragStop")
+	SlashCmdList.STZXUI("windows reset")
+	check(next(StzxUIWindowsDB.positions) == nil and cf:GetLeft() == 16, "/stzx windows reset: every window back in Blizzard's place")
+	-- Kept through a reload.
+	Script(cf, "OnDragStart")
+	cf:ClearAllPoints()
+	cf:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 500, 600)
+	Script(cf, "OnDragStop")
+	HideUIPanel(cf)
+	Reload()
+	_G.CharacterFrame = cf
+	Fire("ADDON_LOADED", "Blizzard_Something")
+	ShowUIPanel(cf)
+	check(cf:GetLeft() == 500 and cf:GetTop() == 600, "positions survive a /reload")
+	HideUIPanel(cf)
+	_G.CharacterFrame = nil
+	StzxUIWindowsDB = nil
+	RunAfters()
+	_G.StzxUIWelcome = nil
 end)()
 
 ---------------------------------------------------------------------------

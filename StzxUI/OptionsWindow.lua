@@ -43,7 +43,7 @@ local pools = {}
 -- Sidebar folders, in order, and the pages in each (by page title). A page
 -- no folder names goes in "More" (shown only when something is in it).
 local FOLDERS = {
-	{ name = "Frames", pages = { "Unit Frames", "Party & Raid", "Nameplates", "Action Bars", "Minimap", "Blizzard Frames" } },
+	{ name = "Frames", pages = { "Unit Frames", "Party & Raid", "Nameplates", "Action Bars", "Minimap", "Blizzard Frames", "Moving Windows" } },
 	{ name = "Look", pages = { "Skins", "Tooltip", "Info", "Welcome" } },
 	{ name = "Gameplay", pages = { "Quests", "Helpers", "Combat", "Threat Meter", "Reminders", "Rare Alerts", "Social" } },
 	{ name = "PvP", pages = { "World PvP", "Battlegrounds" } },
