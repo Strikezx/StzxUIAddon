@@ -25,6 +25,10 @@ globals = {
 
 -- Game globals StzxUI reads (add new ones here as modules grow)
 read_globals = {
+	-- Bags (StzxUI_Bags)
+	"ContainerFrameCombinedBags", "NUM_CONTAINER_FRAMES", "IsBagOpen", "CloseAllBags", "ToggleAllBags",
+	"NUM_TOTAL_EQUIPPED_BAG_SLOTS", "NUM_BAG_SLOTS", "C_NewItems", "SetItemButtonTexture", "SetItemButtonCount",
+	"SetItemButtonDesaturated", "SetItemButtonQuality", "MerchantFrame",
 	-- Healing (HealPrediction.lua, Group.lua hover casting)
 	"UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "SecureHandlerWrapScript",
 	-- Flight timer (FlightTimer.lua)

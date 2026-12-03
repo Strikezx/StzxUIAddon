@@ -47,7 +47,7 @@ local pools = {}
 -- names goes in "More" (a tab shown only when something is in it).
 local TABS = {
 	{ name = "General", pages = { "General", "Sections", "Profiles" } },
-	{ name = "Frames", pages = { "Unit Frames", "Party & Raid", "Nameplates", "Action Bars", "Minimap", "Moving Frames" } },
+	{ name = "Frames", pages = { "Unit Frames", "Party & Raid", "Nameplates", "Action Bars", "Minimap", "Bags", "Moving Frames" } },
 	{ name = "Look", pages = { "Skins", "Tooltip", "Info & Data Bars" } },
 	{ name = "Gameplay", pages = { "Quests", "Helpers", "Combat", "Reminders", "Rare Alerts", "Fishing", "Travel", "Social" } },
 	{ name = "PvP", pages = { "PvP" } },

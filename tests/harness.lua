@@ -1022,7 +1022,7 @@ end
 ---------------------------------------------------------------------------
 -- Loading like the game: each addon's files in TOC order, then ADDON_LOADED.
 ---------------------------------------------------------------------------
-local ADDONS = { "StzxUI", "StzxUI_Social", "StzxUI_Info", "StzxUI_UnitFrames", "StzxUI_Quests", "StzxUI_Runs", "StzxUI_Fishing", "StzxUI_ActionBars", "StzxUI_Nameplates", "StzxUI_Blizzard", "StzxUI_Inventory", "StzxUI_Minimap", "StzxUI_Skins", "StzxUI_Helpers", "StzxUI_Welcome" }
+local ADDONS = { "StzxUI", "StzxUI_Social", "StzxUI_Info", "StzxUI_UnitFrames", "StzxUI_Quests", "StzxUI_Runs", "StzxUI_Fishing", "StzxUI_ActionBars", "StzxUI_Nameplates", "StzxUI_Blizzard", "StzxUI_Inventory", "StzxUI_Minimap", "StzxUI_Skins", "StzxUI_Helpers", "StzxUI_Welcome", "StzxUI_Bags" }
 local function LoadAddon(folder)
 	local toc = assert(io.open(folder .. "/" .. folder .. ".toc")):read("*a")
 	local ns = {}
@@ -5352,6 +5352,137 @@ end)()
 	units.party1, unitState.party1 = nil, nil
 	FakeAuras.Remove()
 	SecureHandlerWrapScript, UnitGetIncomingHeals, UnitGetTotalAbsorbs = nil, nil, nil
+end)()
+
+---------------------------------------------------------------------------
+-- 51. Bags: one window with sections
+---------------------------------------------------------------------------
+;(function()
+	local open, sold, sorted, cleared = false, {}, 0, 0
+	local classes = { [100] = 2, [101] = 4, [102] = 12, [103] = 0, [104] = 7, [105] = 15, [106] = 4 }
+	local newOnes = {}
+	containers = {
+		[0] = {
+			{ 100, 1, "[Sharp Axe]", 2 },        -- gear
+			{ 102, 1, "[Murloc Fin]", 1 },       -- quest item
+			{ 103, 5, "[Healing Potion]", 1 },   -- consumable
+			false,                               -- empty
+		},
+		[1] = {
+			{ 104, 20, "[Linen Cloth]", 1 },     -- trade goods
+			{ 106, 1, "[Torn Boots]", 0 },       -- junk (grey armour)
+			{ 105, 1, "[Hearthstone]", 1 },      -- other
+			{ 101, 1, "[Fine Helm]", 3 },        -- gear, new
+			false,
+		},
+	}
+	newOnes["1:4"] = true
+	StartGame(nil, function()
+		ContainerFrameCombinedBags = CreateFrame("Frame", "ContainerFrameCombinedBags", UIParent)
+		NUM_CONTAINER_FRAMES = 2
+		ContainerFrame1 = CreateFrame("Frame", "ContainerFrame1", UIParent)
+		ContainerFrame2 = CreateFrame("Frame", "ContainerFrame2", UIParent)
+		NUM_TOTAL_EQUIPPED_BAG_SLOTS = 1 -- this test: backpack and one bag
+		function IsBagOpen(bag) return bag == 0 and open end
+		function ToggleAllBags() open = not open end
+		function OpenAllBags() open = true end
+		function CloseAllBags() open = false end
+		MerchantFrame = CreateFrame("Frame", "MerchantFrame", UIParent)
+		MerchantFrame:Hide()
+		local realInfo = C_Container.GetContainerItemInfo
+		C_Container.GetContainerItemInfo = function(bag, slot)
+			local i = containers[bag] and containers[bag][slot]
+			if not i then return nil end
+			return { itemID = i[1], stackCount = i[2], hyperlink = i[3], quality = i[4], iconFileID = 1000 + i[1] }
+		end
+		C_Container.GetContainerItemQuestInfo = function(bag, slot)
+			local i = containers[bag] and containers[bag][slot]
+			return { isQuestItem = i and i[1] == 102 or false }
+		end
+		C_Container.SortBags = function() sorted = sorted + 1 end
+		C_Container.UseContainerItem = function(bag, slot) table.insert(sold, bag .. ":" .. slot) end
+		C_Container.GetContainerNumSlots = function(bag) return containers[bag] and #containers[bag] or 0 end
+		C_Item.GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, classes[id], 0 end
+		C_NewItems = { IsNewItem = function(bag, slot) return newOnes[bag .. ":" .. slot] or false end,
+			ClearAll = function() newOnes = {} cleared = cleared + 1 end }
+		function SetItemButtonTexture(b, t) b.itemTexture = t end
+		function SetItemButtonCount(b, n) b.itemCount = n end
+		function SetItemButtonDesaturated(b, on) b.desaturated = on end
+		function SetItemButtonQuality(b, q) b.quality = q end
+		local realCreate = CreateFrame
+		CreateFrame = function(kind, name, parent, template)
+			local f = realCreate(kind, name, parent, template)
+			if template == "ContainerFrameItemButtonTemplate" then
+				f.template = template
+				function f:SetBagID(id) self:SetAttribute("bagid", id) end
+				function f:GetBagID() return self:GetAttribute("bagid") end
+			end
+			return f
+		end
+		_ = realInfo
+	end)
+	local W = StzxUIBags
+	check(W and not W.shown and ContainerFrameCombinedBags.parent ~= UIParent and ContainerFrame2.parent ~= UIParent,
+		"bags: StzxUI's window made; Blizzard's bag windows tucked away")
+
+	-- B opens it (Blizzard's state and StzxUI's window agree).
+	ToggleAllBags()
+	check(W.shown, "pressing B opens StzxUI's bags")
+	local function Heading(text)
+		for _, r in ipairs({ W.content:GetRegions() }) do
+			if r.text and r.shown and r.text:find("^" .. text) then return r end
+		end
+	end
+	check(Heading("New items %(1%)") and Heading("Gear %(1%)") and Heading("Quest items %(1%)")
+		and Heading("Consumables %(1%)") and Heading("Trade goods %(1%)") and Heading("Other %(1%)")
+		and Heading("Junk %(1%)") and Heading("Empty %(2%)") and not Heading("Recipes"),
+		"sections: new, gear, quest, consumables, trade goods, other, junk, empty (only those with something)")
+	check(Heading("New items").points[1].y > Heading("Gear").points[1].y and Heading("Gear").points[1].y > Heading("Junk").points[1].y
+		and Heading("Junk").points[1].y > Heading("Empty").points[1].y, "...in order, top to bottom")
+	local axe = StzxUIBagItem2_1
+	check(axe and axe:GetBagID() == 0 and axe:GetID() == 1 and axe.shown and axe.itemTexture == 1100 and axe.quality == 2,
+		"each slot has Blizzard's item button: bag and slot set, icon and quality shown")
+	check(axe.template == "ContainerFrameItemButtonTemplate", "...Blizzard's own template (clicks, use, drag, tooltips)")
+	check(W.free.text == "2 free" and StzxUIBagItem2_4.shown and not StzxUIBagItem3_5.shown,
+		"empty slots: one to drop items on, and the count")
+
+	-- Search.
+	W.search:SetText("cloth")
+	Script(W.search, "OnTextChanged")
+	check(StzxUIBagItem3_1.shown and not axe.shown and Heading("Trade goods") and not Heading("Gear"), "search: only matching items")
+	W.search:SetText("")
+	Script(W.search, "OnTextChanged")
+
+	-- Not grouped.
+	StzxUI:GetModule("Bags").db.grouped = false
+	StzxUI.slashCommands.bags.run() -- close
+	StzxUI.slashCommands.bags.run() -- and open: redrawn
+	check(not Heading("Gear") and axe.shown and StzxUIBagItem3_2.shown, "sections off: one list")
+	StzxUI:GetModule("Bags").db.grouped = true
+
+	-- At a vendor: sell junk.
+	StzxUI.slashCommands.bags.run()
+	MerchantFrame:Show()
+	StzxUI.slashCommands.bags.run()
+	check(W.sellJunk.shown, "at a vendor: a Sell junk button by the junk")
+	Script(W.sellJunk, "OnClick")
+	check(sold[1] == "1:2" and #sold == 1, "...sells the grey item")
+	MerchantFrame:Hide()
+
+	Script(W.cleanUp, "OnClick")
+	check(sorted == 1, "Clean up: the game's own sort")
+
+	-- Closing: Esc / X closes Blizzard's too, and new items stop being new.
+	W:Hide()
+	check(not open and cleared >= 1, "closing StzxUI's window closes Blizzard's bags too; new items seen")
+	ToggleAllBags()
+	check(W.shown and not Heading("New items"), "...next time: no New items section")
+	CloseAllBags()
+	check(not W.shown, "a vendor closing (CloseAllBags) closes it")
+
+	containers = {}
+	MerchantFrame, ContainerFrameCombinedBags, ContainerFrame1, ContainerFrame2 = nil, nil, nil, nil
+	IsBagOpen, ToggleAllBags, OpenAllBags, CloseAllBags, C_NewItems = nil, nil, nil, nil, nil
 end)()
 
 io.write(("%d passed, %d failed\n"):format(passes, failures))
