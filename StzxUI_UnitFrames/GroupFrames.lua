@@ -57,8 +57,17 @@ local CLICK_SLOTS = {
 	{ key = "ctrl2", label = "Ctrl + right-click", prefix = "ctrl-", button = 2 },
 	{ key = "alt2", label = "Alt + right-click", prefix = "alt-", button = 2 },
 	{ key = "middle", label = "Middle click", prefix = "", button = 3 },
+	{ key = "shift3", label = "Shift + middle click", prefix = "shift-", button = 3 },
+	{ key = "ctrl3", label = "Ctrl + middle click", prefix = "ctrl-", button = 3 },
+	{ key = "alt3", label = "Alt + middle click", prefix = "alt-", button = 3 },
 	{ key = "button4", label = "Mouse button 4", prefix = "", button = 4 },
+	{ key = "shift4", label = "Shift + mouse button 4", prefix = "shift-", button = 4 },
+	{ key = "ctrl4", label = "Ctrl + mouse button 4", prefix = "ctrl-", button = 4 },
+	{ key = "alt4", label = "Alt + mouse button 4", prefix = "alt-", button = 4 },
 	{ key = "button5", label = "Mouse button 5", prefix = "", button = 5 },
+	{ key = "shift5", label = "Shift + mouse button 5", prefix = "shift-", button = 5 },
+	{ key = "ctrl5", label = "Ctrl + mouse button 5", prefix = "ctrl-", button = 5 },
+	{ key = "alt5", label = "Alt + mouse button 5", prefix = "alt-", button = 5 },
 }
 local CLICK_DEFAULTS = {}
 for _, slot in ipairs(CLICK_SLOTS) do CLICK_DEFAULTS[slot.key] = "" end
@@ -111,7 +120,10 @@ local COLOURS = { { "CLASS", "Class colour" }, { "GREEN", "Green" } }
 
 local function Refresh() ns.RefreshGroups() end
 
--- The character's helpful spells (from the spellbook), for the click-casting menus.
+-- The character's spells that can be cast on someone else (from the
+-- spellbook), for the click-casting menus: helpful AND with a range. Forms,
+-- Prowl, Enrage, teleports and other spells only for yourself have no range,
+-- so they're left out; heals, buffs, cures and resurrections stay.
 function ns.HelpfulSpells()
 	local names, seen = {}, {}
 	local book = C_SpellBook
@@ -122,7 +134,8 @@ function ns.HelpfulSpells()
 				for slot = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
 					local item = book.GetSpellBookItemInfo(slot, Enum.SpellBookSpellBank.Player)
 					if item and item.spellID and not item.isPassive and item.itemType == Enum.SpellBookItemType.Spell
-						and C_Spell.IsSpellHelpful(item.spellID) and not seen[item.name] then
+						and C_Spell.IsSpellHelpful(item.spellID) and not seen[item.name]
+						and (not C_Spell.SpellHasRange or C_Spell.SpellHasRange(item.spellID)) then
 						seen[item.name] = true
 						names[#names + 1] = item.name
 					end

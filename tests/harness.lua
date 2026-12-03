@@ -928,6 +928,10 @@ local function InstallClient()
 		for _, sp in ipairs(extra.spellbook or {}) do if sp.spellID == id then return sp.helpful or false end end
 		return false
 	end
+	C_Spell.SpellHasRange = function(id) -- self-only spells (forms, Prowl) have no range
+		for _, sp in ipairs(extra.spellbook or {}) do if sp.spellID == id then return not sp.selfOnly end end
+		return false
+	end
 	Enum.SpellBookSpellBank = { Player = 0, Pet = 1 }
 	Enum.SpellBookItemType = { None = 0, Spell = 1, FutureSpell = 2, PetAction = 3, Flyout = 4 }
 	C_Minimap = {
@@ -1958,7 +1962,8 @@ check(RH:GetAttribute("groupBy") == "GROUP" and RH:GetAttribute("unitsPerColumn"
 check(not RH[1].power.shown, "raid cells have no power bar by default")
 do -- Click-casting: a spell per click, on every party and raid button (secure attributes, out of combat).
 	extra.spellbook = { { name = "Flash Heal", spellID = 2061, helpful = true }, { name = "Smite", spellID = 585 },
-		{ name = "Power Word: Shield", spellID = 17, helpful = true }, { name = "Spirit Tap", spellID = 15270, helpful = true, passive = true } }
+		{ name = "Power Word: Shield", spellID = 17, helpful = true }, { name = "Spirit Tap", spellID = 15270, helpful = true, passive = true },
+		{ name = "Bear Form", spellID = 5487, helpful = true, selfOnly = true } }
 	local choices
 	for _, page in ipairs(StzxUI.optionPages) do
 		for _, item in ipairs(page.items) do
@@ -1967,7 +1972,7 @@ do -- Click-casting: a spell per click, on every party and raid button (secure a
 	end
 	local spells = {}
 	for _, c in ipairs(choices or {}) do spells[#spells + 1] = c[2] end
-	check(table.concat(spells, ",") == "Nothing,Flash Heal,Power Word: Shield", "click-cast menus list your helpful spells (not attacks or passives)")
+	check(table.concat(spells, ",") == "Nothing,Flash Heal,Power Word: Shield", "click-cast menus list spells you can cast on others (not attacks, passives or self-only spells like forms)")
 	check(PH[1]:GetAttribute("shift-type1") == nil, "nothing bound by default: shift-click targets as before")
 	log.settings.STZXUI_GROUPCLICK_SHIFT1:SetValue("Flash Heal")
 	check(PH[2]:GetAttribute("shift-type1") == "spell" and PH[2]:GetAttribute("shift-spell1") == "Flash Heal"
@@ -1982,6 +1987,13 @@ do -- Click-casting: a spell per click, on every party and raid button (secure a
 	inCombat = false
 	Fire("PLAYER_REGEN_ENABLED")
 	check(PH[2]:GetAttribute("type3") == "spell" and PH[2]:GetAttribute("spell3") == "Power Word: Shield", "...and applies after it")
+	log.settings.STZXUI_GROUPCLICK_ALT5:SetValue("Flash Heal")
+	log.settings.STZXUI_GROUPCLICK_CTRL3:SetValue("Power Word: Shield")
+	check(PH[2]:GetAttribute("alt-type5") == "spell" and PH[2]:GetAttribute("alt-spell5") == "Flash Heal"
+		and RH[3]:GetAttribute("ctrl-spell3") == "Power Word: Shield" and PH[2]:GetAttribute("type5") == nil,
+		"Shift/Ctrl/Alt with middle click and mouse buttons 4 and 5 too")
+	log.settings.STZXUI_GROUPCLICK_ALT5:SetValue("")
+	log.settings.STZXUI_GROUPCLICK_CTRL3:SetValue("")
 	log.settings.STZXUI_GROUPCLICK_SHIFT1:SetValue("")
 	log.settings.STZXUI_GROUPCLICK_MIDDLE:SetValue("")
 	check(PH[2]:GetAttribute("shift-type1") == nil and PH[2]:GetAttribute("type3") == nil, "...and set back to nothing")
