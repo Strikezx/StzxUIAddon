@@ -3965,7 +3965,7 @@ do -- Tabs along the top; the sidebar lists the open tab's pages only.
 	check(not byTitle["Moving Windows"] and not byTitle["Blizzard Frames"] and not byTitle.Info,
 		"the old Moving Windows, Blizzard Frames and Info pages are gone")
 	check(Headers("Combat") == "Combat timer,Pet,Taunts, interrupts and other cooldowns,Healers' mana,Threat,"
-		.. "Threat meter,Threat warning", "Combat page: the threat meter's parts follow Combat's Threat part")
+		.. "Threat meter,Threat warning,Marker wheel", "Combat page: the threat meter's parts follow Combat's Threat part, then the marker wheel")
 	check(Headers("PvP") == "Enemies nearby,Kill on sight,Battlegrounds", "PvP page: World PvP's parts, then Battlegrounds")
 	check(not byTitle["Threat Meter"] and not byTitle["World PvP"] and not byTitle.Battlegrounds,
 		"the old Threat Meter, World PvP and Battlegrounds pages are gone")
@@ -5483,6 +5483,53 @@ end)()
 	containers = {}
 	MerchantFrame, ContainerFrameCombinedBags, ContainerFrame1, ContainerFrame2 = nil, nil, nil, nil
 	IsBagOpen, ToggleAllBags, OpenAllBags, CloseAllBags, C_NewItems = nil, nil, nil, nil, nil
+end)()
+
+---------------------------------------------------------------------------
+-- 52. Marker wheel
+---------------------------------------------------------------------------
+;(function()
+	local wraps, refs, binds = {}, {}, {}
+	StartGame(nil, function()
+		function SecureHandlerWrapScript(frame, script, owner, pre, post)
+			wraps[frame] = wraps[frame] or {}
+			wraps[frame][script] = { owner = owner, pre = pre, post = post }
+		end
+		function SecureHandlerSetFrameRef(frame, name, ref) refs[frame] = refs[frame] or {}; refs[frame][name] = ref end
+		function SetOverrideBindingClick(owner, prio, key, name) binds[key] = name end
+		function ClearOverrideBindings() binds = {} end
+	end)
+	local MW = StzxUI:GetModule("MarkerWheel")
+	local wheel, opener = StzxUIMarkerWheel, StzxUIMarkerWheelKey
+	check(wheel and opener and not wheel.shown, "marker wheel: built, hidden")
+	local s = wheel.slices
+	check(#s == 8 and s[0] and s[1].attributes.type == "raidtarget" and s[1].attributes.marker == 1
+		and s[1].attributes.action == "set" and s[1].attributes.unit == "target" and s[5].attributes.marker == 8
+		and s[0].attributes.action == "clear", "8 marker slices (set, never toggle off) and a clear in the middle")
+	check(s[1].points[1].y > 70 and math.abs(s[1].points[1].x) < 1 and s[3].points[1].x > 70,
+		"...in a ring: star at the top, clockwise")
+	local w = wraps[opener] and wraps[opener].OnClick
+	check(w and w.owner == wheel and w.pre:find('"$cursor"', 1, true) and w.pre:find("IsUnderMouse", 1, true)
+		and refs[opener].wheel == wheel and refs[opener].slice8 == s[8],
+		"key down: wheel at the mouse; key up: the slice under the mouse marks the target (secure code)")
+	check(opener.attributes.useOnKeyDown == false and opener.attributes.unit == "target",
+		"...the opener acts on key up")
+	check(wraps[s[1]].OnClick.post:find("Hide", 1, true), "clicking a slice hides the wheel after marking")
+	check(next(binds) == nil, "no key picked yet: nothing bound")
+	log.settings.STZXUI_MARKERWHEEL_KEY:SetValue("Z")
+	check(binds.Z == "StzxUIMarkerWheelKey", "key Z picked: bound to the wheel")
+	inCombat = true
+	log.settings.STZXUI_MARKERWHEEL_KEY:SetValue("X")
+	check(binds.Z and not binds.X, "changing the key in a fight waits")
+	inCombat = false
+	Fire("PLAYER_REGEN_ENABLED")
+	check(binds.X and not binds.Z, "...and applies after")
+	log.settings.STZXUI_MARKERWHEEL_ENABLED:SetValue(false)
+	check(next(binds) == nil, "wheel off: the key is free again")
+	log.settings.STZXUI_MARKERWHEEL_SIZE:SetValue(1.2)
+	check(wheel.scale == 1.2, "size")
+	SecureHandlerWrapScript, SecureHandlerSetFrameRef, SetOverrideBindingClick, ClearOverrideBindings = nil, nil, nil, nil
+	check(MW.db.size == 1.2, "...saved")
 end)()
 
 io.write(("%d passed, %d failed\n"):format(passes, failures))

@@ -67,6 +67,12 @@ In a fight the game refuses addons `GetUnitAuras` outright, even for your own ta
 
 `UnitHealth` and `UnitHealthPercent` are marked `SecretReturns`; `UnitHealthMax`, `UnitPower`, `UnitCastingInfo` turn secret only in restricted situations. `StatusBar:SetTimerDuration` does **not** accept secret arguments from addons.
 
+## Marker wheel: marking in fights from a held key
+
+- `SetRaidTarget` is protected, so marking goes through Blizzard's `SECURE_ACTIONS.raidtarget` (attributes `marker`, `action` = toggle/set/set-unmarked/clear/clear-all, `unit`). StzxUI uses "set" so a slice never takes a marker off by accident.
+- The key is an override binding (`SetOverrideBindingClick`) to a named secure button registered for "AnyDown","AnyUp". A `SecureHandlerWrapScript` pre-body on its OnClick gets `down`: key down puts the wheel at the mouse (`SetPoint("CENTER", "$cursor", ...)`, allowed in restricted code) and shows it; key up checks each slice's `IsUnderMouse()` and copies that slice's attributes onto the button, which then does the marking itself (`useOnKeyDown` false, so it acts on the up).
+- Not proven in game yet: that IsUnderMouse on a frame handle answers during the key-up, and that the opener's own click runs after the pre-body changed its `type`.
+
 ## Forever-specific quirks found in other addons' notes
 
 - **Names have surnames.** `UnitName(unit)` returns `first, surname` on Forever (a realm elsewhere). Whisper targets are the full two-word name.

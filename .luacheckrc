@@ -25,6 +25,8 @@ globals = {
 
 -- Game globals StzxUI reads (add new ones here as modules grow)
 read_globals = {
+	-- Marker wheel (MarkerWheel.lua)
+	"SecureHandlerSetFrameRef", "SetOverrideBindingClick", "ClearOverrideBindings",
 	-- Bags (StzxUI_Bags)
 	"ContainerFrameCombinedBags", "NUM_CONTAINER_FRAMES", "IsBagOpen", "CloseAllBags", "ToggleAllBags",
 	"NUM_TOTAL_EQUIPPED_BAG_SLOTS", "NUM_BAG_SLOTS", "C_NewItems", "SetItemButtonTexture", "SetItemButtonCount",
