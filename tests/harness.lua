@@ -248,6 +248,7 @@ function Frame:GetVerticalScroll() return self.scrollY or 0 end
 function Frame:GetVerticalScrollRange() return 0 end
 function Frame:ClearFocus() self.focused = false end
 function Frame:IsProtected() return self.protected or false end
+function Frame:SetClipsChildren(on) self.clips = on end
 function Frame:GetStatusBarTexture()
 	self.barTexture = self.barTexture or NewFrame("Texture", nil, self)
 	return self.barTexture
@@ -3057,6 +3058,17 @@ function FakeAuras.Container(parent)
 	function c:SetAuraGroupMaxFrameCount(k, n) self.groups[k].max = n end
 	function c:SetAuraGroupEnabled(k, on) self.groups[k].enabled = on end
 	function c:SetAuraGroupLayout(k, l) self.groups[k].layout = l end
+	c.slots = {}
+	function c:AddAuraSlot(key, filter, opts)
+		local b = NewFrame("Button", nil, c)
+		b.mouseEnabled = true
+		b.dispelTextures = {}
+		function b:AddDispelTypeTexture(t, o) table.insert(self.dispelTextures, { texture = t, options = o }) end
+		opts.initializeFrame(b)
+		self.slots[key] = { filter = filter, enabled = true, frame = b }
+		return b
+	end
+	function c:SetAuraSlotEnabled(k, on) self.slots[k].enabled = on end
 	FakeAuras.made[#FakeAuras.made + 1] = c
 	return c
 end
@@ -5225,8 +5237,10 @@ end)()
 	log.settings.STZXUI_GROUPPARTY_ONLYDISPELLABLE:SetValue(true)
 	check(lr.groups.debuffs.filter == "HARMFUL|RAID", "\"only debuffs I can remove\" reaches the row")
 	log.settings.STZXUI_GROUPPARTY_SHOWDEBUFFS:SetValue(false)
-	check(not lr.enabled and not lr.shown, "debuffs off: the row stops")
+	log.settings.STZXUI_GROUPPARTY_DISPELBORDER:SetValue(false)
+	check(not lr.enabled and not lr.shown, "debuffs and dispel glow off: the row stops")
 	log.settings.STZXUI_GROUPPARTY_SHOWDEBUFFS:SetValue(true)
+	log.settings.STZXUI_GROUPPARTY_DISPELBORDER:SetValue(true)
 	check(lr.enabled, "...and on again")
 
 	local complaints = 0
@@ -5245,6 +5259,99 @@ end)()
 	units.party1, unitState.party1, units.party2, unitState.party2 = nil, nil, nil, nil
 	units.target, unitState.target, auraState.player = nil, nil, nil
 	FakeAuras.Remove()
+end)()
+
+---------------------------------------------------------------------------
+-- 50. Healing on the party and raid frames: incoming heals, dispel glow, hover casting
+---------------------------------------------------------------------------
+;(function()
+	FakeAuras.made = {}
+	local wraps = {}
+	StartGame(nil, function()
+		FakeAuras.Install()
+		function SecureHandlerWrapScript(frame, script, owner, body)
+			wraps[frame] = wraps[frame] or {}
+			wraps[frame][script] = { owner = owner, body = body }
+		end
+		function UnitGetIncomingHeals(u) return unitState[u] and unitState[u].incoming end
+		function UnitGetTotalAbsorbs(u) return unitState[u] and unitState[u].absorb or 0 end
+	end)
+	units.party1 = { name = "Liala", surname = "Brightwood", isPlayer = true }
+	unitState.party1 = { class = "DRUID", hp = 300, hpMax = 400, incoming = 50, absorb = 20 }
+	group.kind, group.units = "party", { "party1" }
+	local PH = StzxUIPartyHeader
+	PH:Show()
+	PH.headerUpdate(PH)
+	local liala = PH[2]
+
+	-- Incoming heals and shields.
+	check(liala.healClip and liala.healClip.clips and liala.healClip.shown, "incoming heals: a clipped layer over the health bar")
+	check(liala.healBar.value == 50 and liala.healBar.max == 400 and liala.shieldBar.value == 20,
+		"...a heal bar (50 of 400) and a shield bar (20), on the health bar's scale")
+	check(liala.healBar.points[1].rel == liala.health:GetStatusBarTexture()
+		and liala.shieldBar.points[1].rel == liala.healBar:GetStatusBarTexture(),
+		"...each starts where the one before ends (no sums on secret numbers)")
+	unitState.party1.incoming = SECRET
+	Fire("UNIT_HEAL_PREDICTION", "party1")
+	check(liala.healBar.value == SECRET, "secret incoming heals go straight into the bar")
+	unitState.party1.incoming = nil
+	Fire("UNIT_HEAL_PREDICTION", "party1")
+	check(liala.healBar.value == 0, "...none: an empty bar")
+	unitState.party1.dead = true
+	Fire("UNIT_HEALTH", "party1")
+	check(not liala.healClip.shown, "dead: no incoming heals shown")
+	unitState.party1.dead = nil
+	Fire("UNIT_HEALTH", "party1")
+	log.settings.STZXUI_GROUPPARTY_HEALPREDICTION:SetValue(false)
+	check(not liala.healClip.shown, "setting off: hidden")
+	log.settings.STZXUI_GROUPPARTY_HEALPREDICTION:SetValue(true)
+	check(liala.healClip.shown, "...and back")
+
+	-- Dispel glow.
+	local slot = liala.auraRow.slots.dispel
+	check(slot and slot.filter == "HARMFUL|RAID" and slot.enabled, "dispel glow: a slot for a debuff I can remove, on")
+	local edge = slot.frame
+	check(not edge.mouseEnabled and #edge.dispelTextures == 4 and edge.allPointsOf == liala
+		and edge.dispelTextures[1].options.showWithoutDispelType == false,
+		"...four edges round the cell, tinted by debuff type, never in the way of clicks")
+	log.settings.STZXUI_GROUPPARTY_SHOWDEBUFFS:SetValue(false)
+	check(liala.auraRow.enabled and not liala.auraRow.groups.debuffs.enabled and slot.enabled,
+		"debuff icons off: the glow keeps working on its own")
+	log.settings.STZXUI_GROUPPARTY_DISPELBORDER:SetValue(false)
+	check(not liala.auraRow.enabled, "...glow off too: the row stops")
+	log.settings.STZXUI_GROUPPARTY_SHOWDEBUFFS:SetValue(true)
+	log.settings.STZXUI_GROUPPARTY_DISPELBORDER:SetValue(true)
+	check(liala.auraRow.enabled and slot.enabled, "...and back")
+
+	-- Hover casting.
+	check(wraps[liala] and wraps[liala].OnEnter and wraps[liala].OnEnter.body:find("SetBindingClick", 1, true)
+		and wraps[liala].OnLeave.body:find("ClearBindings", 1, true) and wraps[liala].OnHide,
+		"hover casting: secure code binds keys as the mouse enters a member and unbinds as it leaves")
+	log.settings.STZXUI_GROUPHOVER_KEYA:SetValue("1")
+	log.settings.STZXUI_GROUPHOVER_A:SetValue("Rejuvenation")
+	log.settings.STZXUI_GROUPHOVER_SHIFTA:SetValue("Remove Curse")
+	local at = liala.attributes
+	check(at["type-hoverA"] == "spell" and at["spell-hoverA"] == "Rejuvenation"
+		and at["shift-type-hoverA"] == "spell" and at["shift-spell-hoverA"] == "Remove Curse",
+		"key 1 casts Rejuvenation, Shift+1 Remove Curse (made-up button hoverA)")
+	check(at["stzx-hk1"] == "1" and at["stzx-hb1"] == "hoverA" and at["stzx-hk2"] == "SHIFT-1" and at["stzx-hb2"] == "hoverA"
+		and at["stzx-hk3"] == nil and at["ctrl-type-hoverA"] == nil,
+		"...only keys with a spell get bound (Ctrl+1 keeps its usual job)")
+	check(PH:GetAttribute("initialConfigFunction"):find('"spell-hoverA", "Rejuvenation"', 1, true),
+		"...buttons made later get the same setup")
+	log.settings.STZXUI_GROUPHOVER_KEYA:SetValue("")
+	check(at["stzx-hk1"] == nil and at["type-hoverA"] == nil, "no key picked: nothing bound")
+	inCombat = true
+	log.settings.STZXUI_GROUPHOVER_KEYA:SetValue("E")
+	check(at["stzx-hk1"] == nil, "changing it in a fight waits")
+	inCombat = false
+	Fire("PLAYER_REGEN_ENABLED")
+	check(at["stzx-hk1"] == "E" and at["spell-hoverA"] == "Rejuvenation", "...and applies after (key E)")
+
+	group.kind, group.units = nil, {}
+	units.party1, unitState.party1 = nil, nil
+	FakeAuras.Remove()
+	SecureHandlerWrapScript, UnitGetIncomingHeals, UnitGetTotalAbsorbs = nil, nil, nil
 end)()
 
 io.write(("%d passed, %d failed\n"):format(passes, failures))

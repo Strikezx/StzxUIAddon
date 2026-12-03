@@ -25,6 +25,8 @@ globals = {
 
 -- Game globals StzxUI reads (add new ones here as modules grow)
 read_globals = {
+	-- Healing (HealPrediction.lua, Group.lua hover casting)
+	"UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "SecureHandlerWrapScript",
 	-- Flight timer (FlightTimer.lua)
 	"TakeTaxiNode", "TaxiNodeName", "TaxiNodeGetType", "NumTaxiNodes", "GetNumRoutes", "TaxiGetNodeSlot",
 	"TaxiNodePosition", "TaxiRequestEarlyLanding",

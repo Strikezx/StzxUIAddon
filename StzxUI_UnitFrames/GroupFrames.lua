@@ -23,6 +23,8 @@ local PARTY_DEFAULTS = {
 	debuffSize = 20,
 	rangeFade = true,
 	powerText = false,
+	healPrediction = true,  -- incoming heals and shields on the health bar
+	dispelBorder = true,    -- the cell's edge glows when I can remove a debuff
 }
 
 local RAID_DEFAULTS = {
@@ -40,6 +42,8 @@ local RAID_DEFAULTS = {
 	debuffSize = 14,
 	rangeFade = true,
 	powerText = false,
+	healPrediction = true,  -- incoming heals and shields on the health bar
+	dispelBorder = true,    -- the cell's edge glows when I can remove a debuff
 }
 
 -- Click-casting: which spell a mouse button (with a modifier) casts on the
@@ -60,14 +64,41 @@ local CLICK_DEFAULTS = {}
 for _, slot in ipairs(CLICK_SLOTS) do CLICK_DEFAULTS[slot.key] = "" end
 ns.CLICK_SLOTS = CLICK_SLOTS
 
+-- Hover casting: two keys of your choice. While the mouse is over a party or
+-- raid member, the key (plain, or with Shift, Ctrl or Alt) casts the spell
+-- picked for it on them; away from the frames the key does its usual job.
+-- (Forever can't use [@mouseover] macros, so this is done with secure key
+-- bindings that StzxUI's frames switch on as the mouse enters them.)
+local HOVER_KEYS = {
+	{ "", "None" },
+	{ "1", "1" }, { "2", "2" }, { "3", "3" }, { "4", "4" }, { "5", "5" }, { "6", "6" },
+	{ "Q", "Q" }, { "E", "E" }, { "R", "R" }, { "F", "F" }, { "G", "G" },
+	{ "Z", "Z" }, { "X", "X" }, { "C", "C" }, { "V", "V" },
+}
+local HOVER_SLOTS = { "A", "B" }
+local HOVER_MODIFIERS = {
+	{ key = "", label = "", prefix = "", binding = "" },
+	{ key = "shift", label = "Shift + ", prefix = "shift-", binding = "SHIFT-" },
+	{ key = "ctrl", label = "Ctrl + ", prefix = "ctrl-", binding = "CTRL-" },
+	{ key = "alt", label = "Alt + ", prefix = "alt-", binding = "ALT-" },
+}
+local HOVER_DEFAULTS = {}
+for _, slot in ipairs(HOVER_SLOTS) do
+	HOVER_DEFAULTS["key" .. slot] = ""
+	for _, m in ipairs(HOVER_MODIFIERS) do HOVER_DEFAULTS[m.key .. slot] = "" end
+end
+ns.HOVER_SLOTS, ns.HOVER_MODIFIERS = HOVER_SLOTS, HOVER_MODIFIERS
+
 local GroupFrames = StzxUI:NewModule("GroupFrames", ADDON_NAME, {
 	hideBlizzard = true,
 	party = PARTY_DEFAULTS,
 	raid = RAID_DEFAULTS,
 	clickCast = CLICK_DEFAULTS,
+	hoverCast = HOVER_DEFAULTS,
 }, {
 	title = "Party & Raid",
-	description = "StzxUI's party and raid frames: health, debuffs, range fading, click to target and click-casting.",
+	description = "StzxUI's party and raid frames: health, incoming heals, debuffs and dispel glow, range fading, "
+		.. "click to target, click-casting and hover casting.",
 })
 
 local HEALTH_TEXTS = {
@@ -122,6 +153,12 @@ local function AddCommonOptions(page, owner)
 	StzxUI:AddSlider(page, owner, "debuffSize", "Debuff size", nil, 10, 32, 1, nil, Refresh)
 	StzxUI:AddCheckbox(page, owner, "rangeFade", "Fade members out of range",
 		"Members too far away to heal (about 40 yards) are faded.", Refresh)
+	StzxUI:AddCheckbox(page, owner, "healPrediction", "Show incoming heals and shields",
+		"A light green bar after the health for heals on their way (from when a heal starts casting), "
+		.. "and a white one for shields such as Power Word: Shield.", Refresh)
+	StzxUI:AddCheckbox(page, owner, "dispelBorder", "Glow when I can remove a debuff",
+		"The member's edge lights up in the debuff's colour (blue magic, purple curse, green poison, "
+		.. "brown disease) when it's one your class can remove. Works in fights.", Refresh)
 end
 
 function GroupFrames:OnInitialize()
@@ -154,24 +191,46 @@ function GroupFrames:OnInitialize()
 		"On: each group is a column. Off: each group is a row.", Refresh)
 	AddCommonOptions(page, raid)
 
+	-- The spells to choose from: your helpful spells, plus whatever is set
+	-- already (a spell set on another character).
+	local function SpellChoices(db, key)
+		return function()
+			local list = { { "", "Nothing" } }
+			local current = db[key]
+			local found = current == ""
+			for _, name in ipairs(ns.HelpfulSpells()) do
+				list[#list + 1] = { name, name }
+				if name == current then found = true end
+			end
+			if not found then list[#list + 1] = { current, current } end
+			return list
+		end
+	end
+
 	ns.clickCastDB = self.db.clickCast
 	local click = { name = "GroupClick", db = self.db.clickCast, defaults = CLICK_DEFAULTS }
 	StzxUI:AddHeader(page, "Click-casting",
 		"Pick a spell for a click and it's cast on the party or raid member you click, in fights too. "
 		.. "Plain left-click still targets and plain right-click opens the menu. Spells come from your spellbook.")
 	for _, slot in ipairs(CLICK_SLOTS) do
-		local function Choices()
-			local list = { { "", "Nothing" } }
-			local current = self.db.clickCast[slot.key]
-			local found = current == ""
-			for _, name in ipairs(ns.HelpfulSpells()) do
-				list[#list + 1] = { name, name }
-				if name == current then found = true end
-			end
-			if not found then list[#list + 1] = { current, current } end -- a spell set on another character
-			return list
+		StzxUI:AddDropdown(page, click, slot.key, slot.label, nil, SpellChoices(self.db.clickCast, slot.key),
+			function() ns.RefreshClickCast() end)
+	end
+
+	ns.hoverCastDB = self.db.hoverCast
+	local hover = { name = "GroupHover", db = self.db.hoverCast, defaults = HOVER_DEFAULTS }
+	StzxUI:AddHeader(page, "Hover casting",
+		"Pick a key, then a spell for it. With the mouse over a party or raid member, pressing the key casts "
+		.. "the spell on them, in fights too. Hold Shift, Ctrl or Alt with the key for its other spells. "
+		.. "Away from the frames the key does its usual job. Handy for dispels: pick Remove Curse, Cure Poison "
+		.. "and the like here or under click-casting.")
+	for _, slot in ipairs(HOVER_SLOTS) do
+		StzxUI:AddDropdown(page, hover, "key" .. slot, "Hover key " .. slot, nil, HOVER_KEYS,
+			function() ns.RefreshClickCast() end)
+		for _, m in ipairs(HOVER_MODIFIERS) do
+			StzxUI:AddDropdown(page, hover, m.key .. slot, "  " .. m.label .. "key " .. slot, nil,
+				SpellChoices(self.db.hoverCast, m.key .. slot), function() ns.RefreshClickCast() end)
 		end
-		StzxUI:AddDropdown(page, click, slot.key, slot.label, nil, Choices, function() ns.RefreshClickCast() end)
 	end
 end
 

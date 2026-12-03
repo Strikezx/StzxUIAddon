@@ -19,7 +19,13 @@
 --   * Debuffs: a row the game fills in (StzxUI.AuraRows, like the nameplates
 --     and unit frames), so they keep updating in fights. Without aura
 --     containers on the client, StzxUI reads them itself (and keeps the last
---     icons through a fight).
+--     icons through a fight). The same container has a one-aura "dispel"
+--     slot: an edge round the cell, tinted by the game in the debuff's type
+--     colour, shown only while the member has a debuff you can remove.
+--   * Incoming heals and shields: HealPrediction.lua.
+--   * Healing clicks: click-casting (mouse buttons with Shift / Ctrl / Alt)
+--     and hover casting (keys, while the mouse is over a member), both set
+--     as secure attributes on the buttons; see the Click-casting section.
 
 local _, ns = ...
 local StzxUI = _G.StzxUI
@@ -68,12 +74,50 @@ local function ApplyDebuffRow(button)
 	row:SetAuraGroupMaxFrameCount("debuffs", s.maxDebuffs)
 	row:SetAuraGroupLayout("debuffs", { elementSpacing = raid and 1 or 2 })
 	row:SetAuraGroupEnabled("debuffs", s.showDebuffs and true or false)
+	if button.dispelSlot then row:SetAuraSlotEnabled("dispel", s.dispelBorder and true or false) end
 	AuraRows.Resize(button.auraSet, s.debuffSize) -- waits for the fight to end if need be
+end
+
+-- Whether the row has anything to do for this button's settings.
+local function RowWanted(button)
+	local s = button.settings
+	return s.showDebuffs or (s.dispelBorder and button.dispelSlot ~= nil)
+end
+
+-- The dispel slot's button: no icon, just a 2-pixel edge round the cell that
+-- the game tints by debuff type. It never takes the mouse (clicks go to the cell).
+local EDGE = 2
+local function DressDispelEdge(slot, cell)
+	slot:EnableMouse(false)
+	slot:ClearAllPoints()
+	slot:SetAllPoints(cell)
+	local edges = {}
+	for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+		local t = slot:CreateTexture(nil, "OVERLAY", nil, 7)
+		t:SetColorTexture(1, 1, 1, 1)
+		if side == "TOP" or side == "BOTTOM" then
+			t:SetPoint(side .. "LEFT")
+			t:SetPoint(side .. "RIGHT")
+			t:SetHeight(EDGE)
+		else
+			t:SetPoint("TOP" .. side)
+			t:SetPoint("BOTTOM" .. side)
+			t:SetWidth(EDGE)
+		end
+		edges[#edges + 1] = t
+		slot:AddDispelTypeTexture(t, {
+			style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
+			showWhenHarmful = true,
+			showWithoutDispelType = false,
+		})
+	end
+	return edges
 end
 
 local function RowSignature(button)
 	local s = button.settings
-	return table.concat({ tostring(s.showDebuffs), DebuffFilter(s), s.maxDebuffs, s.debuffSize, button.kind }, "|")
+	return table.concat({ tostring(s.showDebuffs), tostring(s.dispelBorder), DebuffFilter(s), s.maxDebuffs,
+		s.debuffSize, button.kind }, "|")
 end
 
 -- Settings into the row (only when one changed), and the button's unit.
@@ -85,7 +129,7 @@ local function SyncDebuffRow(button)
 		if not ok then StzxUI:Say("group debuff row: " .. tostring(err)) end
 		row.stzxSignature = signature
 	end
-	local on = button.unit and button.settings.showDebuffs
+	local on = button.unit and RowWanted(button)
 	if on then
 		-- A new unit, or the same "party1" now meaning someone else (someone
 		-- left the group), or we can't tell (GUID secret): show their debuffs.
@@ -121,6 +165,12 @@ local function CreateDebuffRow(button)
 		end,
 		layout = { elementSpacing = button.kind == "raid" and 1 or 2 },
 	})
+	-- "HARMFUL|RAID": a debuff you can remove. Optional: if this client's
+	-- containers can't make the slot, the debuff icons still work.
+	local ok, slot = pcall(row.AddAuraSlot, row, "dispel", "HARMFUL|RAID", {
+		initializeFrame = function(frame) DressDispelEdge(frame, button) end,
+	})
+	if ok and slot then button.dispelSlot = slot end
 	button.auraRow = row
 	SyncDebuffRow(button)
 end
@@ -197,6 +247,7 @@ local function UpdateButton(button)
 	if not button.unit or not Plain(UnitExists(button.unit)) then return end
 	ns.UpdateName(button)
 	ns.UpdateHealth(button)
+	ns.UpdateHealPrediction(button)
 	if button.settings.powerHeight > 0 then ns.UpdatePower(button) end
 	UpdateDebuffs(button)
 	UpdateTarget(button)
@@ -270,6 +321,7 @@ local function StyleButton(button, header, preview)
 	button.art = art
 
 	button.health = Style.Bar(art, 10)
+	ns.CreateHealPrediction(button) -- incoming heals and shields (HealPrediction.lua)
 	button.power = Style.Bar(art, 4)
 	button.power:SetPoint("BOTTOMLEFT")
 	button.power:SetPoint("BOTTOMRIGHT")
@@ -404,8 +456,64 @@ function ns.ClickCastAttributes()
 	return list
 end
 
+-- Hover casting (keys chosen on the Party & Raid page). Each key slot is a
+-- made-up mouse button, "hoverA" / "hoverB": the spell attributes are e.g.
+-- type-hoverA = "spell", shift-spell-hoverA = "Rejuvenation" (Blizzard's
+-- secure buttons turn button "hoverA" into the suffix "-hoverA"). The keys to
+-- bind while the mouse is over a member go in stzx-hk1..8 (key, e.g.
+-- "SHIFT-1") and stzx-hb1..8 (which made-up button it clicks). Only keys
+-- with a spell are bound, so an unused Shift+1 keeps its normal job.
+local HOVER_BINDS = 8
+function ns.HoverCastAttributes()
+	local list, n = {}, 0
+	local db = ns.hoverCastDB or {}
+	for _, slot in ipairs(ns.HOVER_SLOTS or {}) do
+		local key = db["key" .. slot]
+		local suffix = "-hover" .. slot
+		for _, m in ipairs(ns.HOVER_MODIFIERS or {}) do
+			local spell = db[m.key .. slot]
+			local set = key and key ~= "" and spell and spell ~= ""
+			list[#list + 1] = { m.prefix .. "type" .. suffix, set and "spell" or nil }
+			list[#list + 1] = { m.prefix .. "spell" .. suffix, set and spell or nil }
+			if set and n < HOVER_BINDS then
+				n = n + 1
+				list[#list + 1] = { "stzx-hk" .. n, m.binding .. key }
+				list[#list + 1] = { "stzx-hb" .. n, "hover" .. slot }
+			end
+		end
+	end
+	for i = n + 1, HOVER_BINDS do -- clear what's no longer used
+		list[#list + 1] = { "stzx-hk" .. i, nil }
+		list[#list + 1] = { "stzx-hb" .. i, nil }
+	end
+	return list
+end
+
+-- Secure code run as the mouse enters / leaves a member: bind the hover keys
+-- to click this button with its made-up button, then unbind. Runs in fights
+-- (restricted code); also unbinds if the button hides under the mouse.
+local HOVER_ENTER = [[
+	self:ClearBindings()
+	for i = 1, 8 do
+		local key = self:GetAttribute("stzx-hk" .. i)
+		if key then self:SetBindingClick(true, key, self, self:GetAttribute("stzx-hb" .. i)) end
+	end
+]]
+local HOVER_LEAVE = [[ self:ClearBindings() ]]
+local hoverOwner
+local function WrapHover(button)
+	if button.stzxHoverWrapped or not SecureHandlerWrapScript then return end
+	hoverOwner = hoverOwner or CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
+	SecureHandlerWrapScript(button, "OnEnter", hoverOwner, HOVER_ENTER)
+	SecureHandlerWrapScript(button, "OnLeave", hoverOwner, HOVER_LEAVE)
+	SecureHandlerWrapScript(button, "OnHide", hoverOwner, HOVER_LEAVE)
+	button.stzxHoverWrapped = true
+end
+
 local function ApplyClickCast(button)
 	for _, pair in ipairs(ns.ClickCastAttributes()) do button:SetAttribute(pair[1], pair[2]) end
+	for _, pair in ipairs(ns.HoverCastAttributes()) do button:SetAttribute(pair[1], pair[2]) end
+	WrapHover(button) -- once per button, out of combat (ApplyLayout waits for the fight to end)
 	-- Buttons 3-5 need registering for clicks too.
 	button:RegisterForClicks("AnyUp")
 end
@@ -415,6 +523,9 @@ local function ConfigCode(s)
 	local code = ("self:SetWidth(%d) self:SetHeight(%d) self:SetAttribute('*type1', 'target') "
 		.. "self:SetAttribute('*type2', 'togglemenu')"):format(s.width, s.height)
 	for _, pair in ipairs(ns.ClickCastAttributes()) do
+		if pair[2] then code = code .. (" self:SetAttribute(%q, %q)"):format(pair[1], pair[2]) end
+	end
+	for _, pair in ipairs(ns.HoverCastAttributes()) do
 		if pair[2] then code = code .. (" self:SetAttribute(%q, %q)"):format(pair[1], pair[2]) end
 	end
 	return code
@@ -706,10 +817,12 @@ local function ForAll(fn)
 end
 
 local UNIT_EVENTS = {
-	UNIT_HEALTH = ns.UpdateHealth,
-	UNIT_MAXHEALTH = ns.UpdateHealth,
-	UNIT_CONNECTION = ns.UpdateHealth,
+	UNIT_HEALTH = function(b) ns.UpdateHealth(b) ns.UpdateHealPrediction(b) end,
+	UNIT_MAXHEALTH = function(b) ns.UpdateHealth(b) ns.UpdateHealPrediction(b) end,
+	UNIT_CONNECTION = function(b) ns.UpdateHealth(b) ns.UpdateHealPrediction(b) end,
 	UNIT_FLAGS = ns.UpdateHealth,
+	UNIT_HEAL_PREDICTION = function(b) ns.UpdateHealPrediction(b) end,
+	UNIT_ABSORB_AMOUNT_CHANGED = function(b) ns.UpdateHealPrediction(b) end,
 	UNIT_POWER_FREQUENT = function(b) if b.settings.powerHeight > 0 then ns.UpdatePower(b) end end,
 	UNIT_MAXPOWER = function(b) if b.settings.powerHeight > 0 then ns.UpdatePower(b) end end,
 	UNIT_DISPLAYPOWER = function(b) if b.settings.powerHeight > 0 then ns.UpdatePower(b) end end,

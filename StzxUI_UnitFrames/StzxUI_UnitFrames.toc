@@ -9,6 +9,7 @@
 ## OptionalDeps: JiberishIcons
 
 Style.lua
+HealPrediction.lua
 Jiberish.lua
 Auras.lua
 Frame.lua
