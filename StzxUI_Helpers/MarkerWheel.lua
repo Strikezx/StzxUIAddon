@@ -45,6 +45,10 @@ local RADIUS, SLICE = 78, 34
 -- 100 art px from the middle, slots 22 art px in radius, outer edge at 122.
 local RING = 200
 local ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
+-- Augure's wheel art: white layers, each given its colour here, so the rim
+-- and glow follow the accent colour. Dark parts use StzxUI's near-black.
+local ART = "Interface\\AddOns\\StzxUI\\Media\\wheel-"
+local DARK = { 0.05, 0.05, 0.05 }
 local CLEAR_ICON = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
 -- Round the ring clockwise from the top (Blizzard's numbers: 1 star, 2
 -- circle, 3 diamond, 4 triangle, 5 moon, 6 square, 7 cross, 8 skull).
@@ -95,18 +99,27 @@ local function Slice(index, marker, x, y)
 	b:SetAttribute("unit", "target")
 	b:SetAttribute("marker", marker)
 	b:SetAttribute("action", marker == 0 and "clear" or "set")
-	local back = b:CreateTexture(nil, "BACKGROUND")
-	back:SetAllPoints()
-	back:SetColorTexture(0, 0, 0, 0.55)
+	local A = StzxUI.ACCENT
+	-- The slot: a dark plate with a thin accent ring.
+	local fill = b:CreateTexture(nil, "BACKGROUND")
+	fill:SetAllPoints()
+	fill:SetTexture(ART .. "slot-fill.png")
+	fill:SetVertexColor(DARK[1], DARK[2], DARK[3], 0.85)
+	local rim = b:CreateTexture(nil, "BORDER")
+	rim:SetAllPoints()
+	rim:SetTexture(ART .. "slot-rim.png")
+	rim:SetVertexColor(A.r, A.g, A.b)
 	local icon = b:CreateTexture(nil, "ARTWORK")
 	icon:SetPoint("TOPLEFT", 4, -4)
 	icon:SetPoint("BOTTOMRIGHT", -4, 4)
 	icon:SetTexture(marker == 0 and CLEAR_ICON or (ICON .. marker))
 	-- Under the mouse: lit with the accent colour (looks only, fine in fights).
-	local glow = b:CreateTexture(nil, "BORDER")
-	glow:SetAllPoints()
-	local A = StzxUI.ACCENT
-	glow:SetColorTexture(A.r, A.g, A.b, 0.45)
+	-- A little bigger than the slot, so the glow ring sits just outside it.
+	local glow = b:CreateTexture(nil, "OVERLAY")
+	glow:SetPoint("TOPLEFT", -4, 4)
+	glow:SetPoint("BOTTOMRIGHT", 4, -4)
+	glow:SetTexture(ART .. "slot-hover.png")
+	glow:SetVertexColor(A.r, A.g, A.b)
 	glow:Hide()
 	b:HookScript("OnEnter", function() glow:Show() end)
 	b:HookScript("OnLeave", function() glow:Hide() end)
@@ -121,17 +134,19 @@ local function Build()
 	wheel:SetSize(RADIUS * 2 + SLICE, RADIUS * 2 + SLICE)
 	wheel:SetFrameStrata("DIALOG")
 	wheel:Hide()
-	local ring = wheel:CreateTexture(nil, "BACKGROUND")
-	ring:SetPoint("CENTER")
-	ring:SetSize(RING, RING)
-	ring:SetTexture("Interface\\Buttons\\WHITE8x8")
-	ring:SetVertexColor(0.05, 0.06, 0.08, 0.6)
-	if wheel.CreateMaskTexture then -- a round disc behind the slices
-		local mask = wheel:CreateMaskTexture()
-		mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-		mask:SetAllPoints(ring)
-		ring:AddMaskTexture(mask)
-	end
+	-- The disc behind the slots (its see-through-ness is in the art) and
+	-- its accent rim with the faint lines between the markers.
+	local disc = wheel:CreateTexture(nil, "BACKGROUND")
+	disc:SetPoint("CENTER")
+	disc:SetSize(RING, RING)
+	disc:SetTexture(ART .. "disc.png")
+	disc:SetVertexColor(DARK[1], DARK[2], DARK[3])
+	local rim = wheel:CreateTexture(nil, "BORDER")
+	rim:SetAllPoints(disc)
+	rim:SetTexture(ART .. "rim.png")
+	local A = StzxUI.ACCENT
+	rim:SetVertexColor(A.r, A.g, A.b)
+	wheel.disc, wheel.rim = disc, rim
 
 	opener = CreateFrame("Button", "StzxUIMarkerWheelKey", UIParent, "SecureActionButtonTemplate")
 	opener:SetSize(1, 1)

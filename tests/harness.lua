@@ -5514,6 +5514,9 @@ end)()
 	check(#s == 8 and s[0] and s[1].attributes.type == "raidtarget" and s[1].attributes.marker == 1
 		and s[1].attributes.action == "set" and s[1].attributes.unit == "target" and s[5].attributes.marker == 8
 		and s[0].attributes.action == "clear", "8 marker slices (set, never toggle off) and a clear in the middle")
+	check(wheel.disc.texture:find("wheel%-disc%.png$") and wheel.rim.texture:find("wheel%-rim%.png$")
+		and wheel.rim.vertex[1] == StzxUI.ACCENT.r and s[1].glow.texture:find("wheel%-slot%-hover%.png$"),
+		"Augure's wheel art: dark disc, accent rim, accent glow on the slot under the mouse")
 	check(s[1].points[1].y > 70 and math.abs(s[1].points[1].x) < 1 and s[3].points[1].x > 70,
 		"...in a ring: star at the top, clockwise")
 	local w = wraps[opener] and wraps[opener].OnClick
