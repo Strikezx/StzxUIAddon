@@ -51,7 +51,7 @@ Things the game client does that matter for StzxUI. Recheck after each patch.
 
 ## Aura rows the game fills in (aura containers, Forever 1.60.1 / patch 12.1)
 
-In a fight the game refuses addons `GetUnitAuras` outright, even for your own target. Blizzard's answer is the aura container (`Interface/AddOns/Blizzard_AuraContainer` in the `forever` branch of wow-ui-source): the addon sets it up, the game fills it. StzxUI uses it for nameplates (`StzxUI_Nameplates/Containers.lua`).
+In a fight the game refuses addons `GetUnitAuras` outright, even for your own target. Blizzard's answer is the aura container (`Interface/AddOns/Blizzard_AuraContainer` in the `forever` branch of wow-ui-source): the addon sets it up, the game fills it. StzxUI uses it for nameplates (`StzxUI_Nameplates/Containers.lua`), the player / target / focus / small frames (`StzxUI_UnitFrames/Auras.lua`) and party / raid debuffs (`StzxUI_UnitFrames/Group.lua`); the shared pieces (check, create, dress, resize after fights) are in `StzxUI/AuraRows.lua`.
 
 - Make one: `CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate")`. Check first with `C_XMLUtil.GetTemplateInfo("CustomAuraContainerTemplate")`.
 - `container:SetUnit(unit)`, `container:SetEnabled(bool)` (off = no events), `container:UpdateAllAuras()`.
@@ -61,6 +61,9 @@ In a fight the game refuses addons `GetUnitAuras` outright, even for your own ta
 - Layout: the container sizes itself; `SetFlowLayoutAnchorPoint("BOTTOMLEFT")`, `SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, .Up)`, `SetFlowLayoutMaximumLineSize(n)`. Don't anchor other frames to a container (its size is secret).
 - Buttons arrive blank, 10 per group up front. In `initializeFrame(button)` make your own textures, cooldown and font strings as children of the button and hand them over: `SetIcon(tex)`, `SetDurationCooldown(cd)`, `SetDurationText(fs)`, `SetApplicationCount(fs)`, `AddDispelTypeTexture(tex, { style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset, ... })` (PreserveAsset tints your texture by debuff type).
 - After `initializeFrame` the game locks tainted code out of the buttons while auras are secret (`DenyTaintedAccessWhenAurasAreSecret`): resize or restyle them only out of combat.
+- Buttons bring Blizzard's own tooltip on hover (`AuraButtonPrivateMixin:ShowTooltip`; the button must take the mouse) and can cancel the aura on a click, done by the game: `button:SetCancelAuraButtons("RightButtonUp")` (comma list of click tokens). Also `SetTooltipAnchorPoint("ANCHOR_...")`, `SetHideTooltipInCombat(bool)`.
+- A container listens to `UNIT_AURA` for its unit, but not to the unit token changing meaning ("target" is someone new, "party1" after a roster change): call `UpdateAllAuras()` then (Blizzard's own comment says so). Tokens without aura events (`targettarget`) need it on a timer.
+- Group layout options: `elementSpacing`, `lineSpacing`, `groupSpacing`, `groupLineSpacing`, `forceNewLine` (start the group on a new line), `elementWidth/Height`, `layoutIndex`; change later with `SetAuraGroupLayout(key, layout)`.
 
 `UnitHealth` and `UnitHealthPercent` are marked `SecretReturns`; `UnitHealthMax`, `UnitPower`, `UnitCastingInfo` turn secret only in restricted situations. `StatusBar:SetTimerDuration` does **not** accept secret arguments from addons.
 

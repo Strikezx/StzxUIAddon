@@ -16,12 +16,17 @@
 --     shows values. Health, range and target checks can be secret in combat:
 --     they go straight into bars, text and SetAlphaFromBoolean, never into
 --     comparisons.
+--   * Debuffs: a row the game fills in (StzxUI.AuraRows, like the nameplates
+--     and unit frames), so they keep updating in fights. Without aura
+--     containers on the client, StzxUI reads them itself (and keeps the last
+--     icons through a fight).
 
 local _, ns = ...
 local StzxUI = _G.StzxUI
 local Plain = StzxUI.Plain
 local Style = ns.Style
 local A = StzxUI.ACCENT
+local AuraRows = StzxUI.AuraRows
 
 local RANGE_EVERY = 0.5        -- seconds between range checks
 local OUT_OF_RANGE_ALPHA = 0.4
@@ -35,17 +40,106 @@ local byUnit = {}    -- unit token -> { [button] = true }
 local headers = {}   -- kind -> header
 
 ---------------------------------------------------------------------------
+-- Debuffs the game fills in (one row per button)
+---------------------------------------------------------------------------
+
+local function DebuffFilter(settings)
+	-- "RAID" asks the game for debuffs you can remove.
+	return settings.onlyDispellable and "HARMFUL|RAID" or "HARMFUL"
+end
+
+-- Raid cells: inside the bottom-right corner, growing left. Party rows: to
+-- the right of the frame, growing right.
+local function ApplyDebuffRow(button)
+	local row, s = button.auraRow, button.settings
+	local raid = button.kind == "raid"
+	local F = AnchorUtil.FlowDirection
+	row:ClearAllPoints()
+	if raid then
+		row:SetPoint("BOTTOMRIGHT", button.health, "BOTTOMRIGHT", -2, 2)
+		row:SetFlowLayoutAnchorPoint("BOTTOMRIGHT")
+		row:SetFlowLayoutGrowthDirection(F.Left, F.Up)
+	else
+		row:SetPoint("LEFT", button, "RIGHT", 4, 0)
+		row:SetFlowLayoutAnchorPoint("TOPLEFT")
+		row:SetFlowLayoutGrowthDirection(F.Right, F.Down)
+	end
+	row:SetAuraGroupFilterString("debuffs", DebuffFilter(s))
+	row:SetAuraGroupMaxFrameCount("debuffs", s.maxDebuffs)
+	row:SetAuraGroupLayout("debuffs", { elementSpacing = raid and 1 or 2 })
+	row:SetAuraGroupEnabled("debuffs", s.showDebuffs and true or false)
+	AuraRows.Resize(button.auraSet, s.debuffSize) -- waits for the fight to end if need be
+end
+
+local function RowSignature(button)
+	local s = button.settings
+	return table.concat({ tostring(s.showDebuffs), DebuffFilter(s), s.maxDebuffs, s.debuffSize, button.kind }, "|")
+end
+
+-- Settings into the row (only when one changed), and the button's unit.
+local function SyncDebuffRow(button)
+	local row = button.auraRow
+	local signature = RowSignature(button)
+	if signature ~= row.stzxSignature then
+		local ok, err = pcall(ApplyDebuffRow, button)
+		if not ok then StzxUI:Say("group debuff row: " .. tostring(err)) end
+		row.stzxSignature = signature
+	end
+	local on = button.unit and button.settings.showDebuffs
+	if on then
+		-- A new unit, or the same "party1" now meaning someone else (someone
+		-- left the group), or we can't tell (GUID secret): show their debuffs.
+		local guid = Plain(UnitGUID(button.unit))
+		if row.stzxUnit ~= button.unit or guid == nil or guid ~= row.stzxGUID then
+			row.stzxUnit, row.stzxGUID = button.unit, guid
+			row:SetUnit(button.unit)
+			row:UpdateAllAuras()
+		end
+		row:SetEnabled(true)
+		row:Show()
+	else
+		row.stzxUnit, row.stzxGUID = nil, nil -- whoever comes next gets a fresh look
+		row:SetEnabled(false)
+		row:Hide()
+	end
+end
+
+local function CreateDebuffRow(button)
+	local s = button.settings
+	local row = AuraRows.Create(button.art)
+	button.auraSet = {}
+	row:AddAuraGroup("debuffs", DebuffFilter(s), {
+		maxFrameCount = s.maxDebuffs,
+		initializeFrame = function(icon)
+			AuraRows.Dress(icon, {
+				size = button.settings.debuffSize,
+				set = button.auraSet,
+				mouse = true,        -- hover: the debuff's tooltip
+				passClicks = true,   -- a click still targets / click-casts the member
+				tooltipAnchor = "ANCHOR_BOTTOMRIGHT",
+			})
+		end,
+		layout = { elementSpacing = button.kind == "raid" and 1 or 2 },
+	})
+	button.auraRow = row
+	SyncDebuffRow(button)
+end
+
+---------------------------------------------------------------------------
 -- Drawing one button
 ---------------------------------------------------------------------------
 
+-- Debuffs: the game-filled row, or (fallback) StzxUI reads them itself.
 local function UpdateDebuffs(button)
+	if button.auraRow then
+		SyncDebuffRow(button) -- the game keeps the icons up to date
+		return
+	end
 	local settings, unit = button.settings, button.unit
 	local icons = button.debuffs
 	local used = 0
 	if settings.showDebuffs then
-		-- "RAID" asks the game for debuffs you can remove; it works in combat.
-		local filter = settings.onlyDispellable and "HARMFUL|RAID" or "HARMFUL"
-		local list, refused = ns.GetAuras(unit, filter, settings.maxDebuffs)
+		local list, refused = ns.GetAuras(unit, DebuffFilter(settings), settings.maxDebuffs)
 		-- In a fight the game says no: keep what's shown (same person).
 		if StzxUI.Auras.Keeping(button, unit, refused) then return end
 		for _, aura in ipairs(list) do
@@ -158,6 +252,7 @@ local function LayoutButton(button)
 			icon:SetPoint("LEFT", button, "RIGHT", 4 + (i - 1) * (size + 2), 0)
 		end
 	end
+	if button.auraRow then SyncDebuffRow(button) end -- the game-filled row follows the settings
 end
 
 -- Turns one of the header's secure buttons into a StzxUI cell. `preview`:
@@ -232,12 +327,23 @@ local function StyleButton(button, header, preview)
 	end)
 	button:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
+	-- Debuffs the game fills in, when the client can (else StzxUI reads them).
+	if AuraRows.Available() then
+		local ok, err = pcall(CreateDebuffRow, button)
+		if not ok then
+			button.auraRow = nil
+			AuraRows.Disable()
+			StzxUI:Say("group debuff rows the game fills in unavailable (" .. tostring(err) .. "); StzxUI reads them itself.")
+		end
+	end
+
 	-- The header hands each button its unit through the "unit" attribute.
 	button:HookScript("OnAttributeChanged", function(self, name, value)
 		if name ~= "unit" then return end
 		if self.unit and byUnit[self.unit] then byUnit[self.unit][self] = nil end
 		self.unit = value
-		StzxUI.Auras.UnitChanged(self) -- a different member: kept debuff icons go
+		StzxUI.Auras.UnitChanged(self) -- a different member: kept debuff icons go (fallback)
+		if self.auraRow then SyncDebuffRow(self) end -- the row follows the new member
 		if value then
 			byUnit[value] = byUnit[value] or {}
 			byUnit[value][self] = true
@@ -608,7 +714,7 @@ local UNIT_EVENTS = {
 	UNIT_MAXPOWER = function(b) if b.settings.powerHeight > 0 then ns.UpdatePower(b) end end,
 	UNIT_DISPLAYPOWER = function(b) if b.settings.powerHeight > 0 then ns.UpdatePower(b) end end,
 	UNIT_NAME_UPDATE = ns.UpdateName,
-	UNIT_AURA = UpdateDebuffs,
+	UNIT_AURA = function(b) if not b.auraRow then UpdateDebuffs(b) end end, -- rows: the game watches
 }
 local ALL_EVENTS = {
 	PLAYER_TARGET_CHANGED = UpdateTarget,

@@ -3020,58 +3020,80 @@ check(not th.shown, "...hidden again")
 nameplates, auraState.nameplate1 = {}, nil
 for i = 1, 4 do units["nameplate" .. i], unitState["nameplate" .. i] = nil, nil end
 
--- The aura row the game fills in (Blizzard's 12.1 aura containers). A fake
+-- The aura rows the game fills in (Blizzard's 12.1 aura containers). A fake
 -- container records what StzxUI asks of it; like the real one, each group
--- makes 10 blank buttons up front and has StzxUI dress them.
-do
-	local made = {}
-	local failNext = false
-	local function FakeContainer(parent)
-		if failNext then failNext = false error("no aura containers today") end
-		local c = NewFrame("Frame", nil, parent)
-		c.groups, c.order, c.enabled = {}, {}, true
-		function c:SetEnabled(on) self.enabled = on end
-		function c:SetUnit(u) self.unitToken = u end
-		function c:SetFlowLayoutAnchorPoint(a) self.flowAnchor = a end
-		function c:SetFlowLayoutGrowthDirection(h, v) self.growth = { h, v } end
-		function c:AddAuraGroup(key, filter, opts)
-			local g = { filter = filter, max = opts.maxFrameCount, enabled = true, layout = opts.layout, buttons = {} }
-			for i = 1, 10 do
-				local b = NewFrame("Button", nil, c)
-				b.mouseEnabled = true
-				for _, m in ipairs({ "SetIcon", "SetDurationCooldown", "SetDurationText", "SetApplicationCount" }) do
-					b[m] = function(self, obj) self.given = self.given or {}; self.given[m] = obj end
-				end
-				function b:AddDispelTypeTexture(t, o) self.dispel = { texture = t, options = o } end
-				opts.initializeFrame(b)
-				g.buttons[i] = b
+-- makes 10 blank buttons up front and has StzxUI dress them. Shared by the
+-- nameplate tests here and the unit / group frame tests further down.
+FakeAuras = { made = {}, failNext = false } -- global: the file is at Lua's 200-local limit
+function FakeAuras.Container(parent)
+	if FakeAuras.failNext then FakeAuras.failNext = false error("no aura containers today") end
+	local c = NewFrame("Frame", nil, parent)
+	c.groups, c.order, c.enabled, c.refreshes = {}, {}, true, 0
+	function c:SetEnabled(on) self.enabled = on end
+	function c:SetUnit(u) self.unitToken = u end
+	function c:UpdateAllAuras() self.refreshes = self.refreshes + 1 end
+	function c:SetFlowLayoutAnchorPoint(a) self.flowAnchor = a end
+	function c:SetFlowLayoutGrowthDirection(h, v) self.growth = { h, v } end
+	function c:SetFlowLayoutMaximumLineSize(n) self.lineSize = n end
+	function c:AddAuraGroup(key, filter, opts)
+		local g = { filter = filter, max = opts.maxFrameCount, enabled = true, layout = opts.layout, buttons = {} }
+		for i = 1, 10 do
+			local b = NewFrame("Button", nil, c)
+			b.mouseEnabled = true
+			for _, m in ipairs({ "SetIcon", "SetDurationCooldown", "SetDurationText", "SetApplicationCount" }) do
+				b[m] = function(self, obj) self.given = self.given or {}; self.given[m] = obj end
 			end
-			self.groups[key] = g
-			table.insert(self.order, key)
+			function b:AddDispelTypeTexture(t, o) self.dispel = { texture = t, options = o } end
+			function b:SetCancelAuraButtons(v) self.cancel = v end
+			function b:SetTooltipAnchorPoint(v) self.tooltipAnchor = v end
+			function b:SetPropagateMouseClicks(v) self.passClicks = v end
+			opts.initializeFrame(b)
+			g.buttons[i] = b
 		end
-		function c:SetAuraGroupFilterString(k, f) self.groups[k].filter = f end
-		function c:SetAuraGroupMaxFrameCount(k, n) self.groups[k].max = n end
-		function c:SetAuraGroupEnabled(k, on) self.groups[k].enabled = on end
-		made[#made + 1] = c
-		return c
+		self.groups[key] = g
+		table.insert(self.order, key)
+	end
+	function c:SetAuraGroupFilterString(k, f) self.groups[k].filter = f end
+	function c:SetAuraGroupMaxFrameCount(k, n) self.groups[k].max = n end
+	function c:SetAuraGroupEnabled(k, on) self.groups[k].enabled = on end
+	function c:SetAuraGroupLayout(k, l) self.groups[k].layout = l end
+	FakeAuras.made[#FakeAuras.made + 1] = c
+	return c
+end
+-- Give the test client aura containers (call from StartGame's beforeAddons).
+function FakeAuras.Install()
+	C_XMLUtil = { GetTemplateInfo = function(name) if name == "CustomAuraContainerTemplate" then return {} end end }
+	AuraContainerSortMethod = { Default = 0 }
+	Enum = Enum or {}
+	Enum.CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 }
+	AnchorUtil = { FlowDirection = { Left = -1, Right = 1, Up = 1, Down = -1 } }
+	local realCreate = CreateFrame
+	CreateFrame = function(kind, name, parent, template)
+		if kind == "AuraContainer" then
+			assert(template == "CustomAuraContainerTemplate", "aura containers need Blizzard's template")
+			return FakeAuras.Container(parent)
+		end
+		return realCreate(kind, name, parent, template)
+	end
+end
+function FakeAuras.Remove()
+	C_XMLUtil, AuraContainerSortMethod, AnchorUtil = nil, nil, nil
+	Enum.CustomAuraButtonDispelTypeTextureStyle = nil
+end
+
+do
+	-- Only the plates' own rows (unit and group frames make rows too now).
+	local function PlateRows()
+		local n = 0
+		for _, c in ipairs(FakeAuras.made) do
+			local u = c.parent and c.parent.unit
+			if type(u) == "string" and u:find("^nameplate") then n = n + 1 end
+		end
+		return n
 	end
 	-- Saved settings from before: Blizzard's debuff row (the old default).
 	StartGame({ version = 3, profiles = { Default = { modules = { Nameplates = { debuffSource = "BLIZZARD" } } } } },
-		function()
-			C_XMLUtil = { GetTemplateInfo = function(name) if name == "CustomAuraContainerTemplate" then return {} end end }
-			AuraContainerSortMethod = { Default = 0 }
-			Enum = Enum or {}
-			Enum.CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 }
-			AnchorUtil = { FlowDirection = { Left = -1, Right = 1, Up = 1, Down = -1 } }
-			local realCreate = CreateFrame
-			CreateFrame = function(kind, name, parent, template)
-				if kind == "AuraContainer" then
-					assert(template == "CustomAuraContainerTemplate", "aura containers need Blizzard's template")
-					return FakeContainer(parent)
-				end
-				return realCreate(kind, name, parent, template)
-			end
-		end)
+		FakeAuras.Install)
 	local NP2 = StzxUI:GetModule("Nameplates")
 	check(NP2.db.debuffSource == "CONTAINER", "saved settings: Blizzard's debuff row moves to StzxUI's aura row")
 
@@ -3085,7 +3107,7 @@ do
 	Fire("UNIT_AURA", "nameplate1")
 	local p = PlateOf(np)
 	local row = p and p.auraRow
-	check(row and #made == 1 and row.parent == p and row.unitToken == "nameplate1" and row.enabled and row.shown,
+	check(row and PlateRows() == 1 and row.parent == p and row.unitToken == "nameplate1" and row.enabled and row.shown,
 		"each plate gets an aura row for its unit, on")
 	check(asked == 0 and not p.debuffs[1].shown, "...and StzxUI never asks the game for auras itself")
 	check(np.UnitFrame.AurasFrame.ignoreParentAlpha == false, "Blizzard's debuff row hidden with its plate (no doubles)")
@@ -3133,7 +3155,7 @@ do
 	Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
 	check(not row.enabled and not row.shown, "plate gone: its row stops")
 	Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
-	check(p.auraRow == row and row.enabled and #made == 2, "back again: the same row, not a new one")
+	check(p.auraRow == row and row.enabled and PlateRows() == 2, "back again: the same row, not a new one")
 
 	-- Other sources.
 	log.settings.STZXUI_NAMEPLATES_DEBUFFSOURCE:SetValue("BLIZZARD")
@@ -3149,7 +3171,7 @@ do
 	local npX = BlizzardPlate("nameplate3")
 	units.nameplate3 = { name = "Murloc Raider" }
 	unitState.nameplate3 = { hp = 100, hpMax = 100, reaction = 2, level = 12, attackable = true }
-	failNext = true
+	FakeAuras.failNext = true
 	log.prints = {}
 	Fire("NAME_PLATE_UNIT_ADDED", "nameplate3")
 	check(lastPrint():find("aura rows unavailable", 1, true) and not PlateOf(npX).auraRow
@@ -3157,8 +3179,7 @@ do
 		and not row.enabled, "a row that can't be built: says so, every plate falls back to Blizzard's debuff row")
 
 	C_UnitAuras.GetUnitAuras = realGet
-	C_XMLUtil, AuraContainerSortMethod, AnchorUtil = nil, nil, nil
-	Enum.CustomAuraButtonDispelTypeTextureStyle = nil
+	FakeAuras.Remove()
 	nameplates = {}
 	for i = 1, 3 do units["nameplate" .. i], unitState["nameplate" .. i] = nil, nil end
 end
@@ -5099,6 +5120,131 @@ end)()
 	FT.db.enabled = true
 	Run(1)
 	check(FT.CountRoutes() == 1, "one route learned")
+end)()
+
+---------------------------------------------------------------------------
+-- 49. Unit, party and raid frames: buff/debuff rows the game fills in
+---------------------------------------------------------------------------
+;(function()
+	FakeAuras.made = {}
+	StartGame(nil, FakeAuras.Install) -- fresh settings, a client with aura containers
+	local P, T = StzxUIPlayerFrame, StzxUITargetFrame
+	local pr, tr = P.auraRow, T.auraRow
+	check(pr and tr and pr.parent == P and tr.parent == T, "unit frames: each gets a row the game fills in")
+	check(table.concat(pr.order, ",") == "debuffs,buffs" and pr.groups.debuffs.filter == "HARMFUL"
+		and pr.groups.buffs.filter == "HELPFUL" and pr.groups.buffs.layout.forceNewLine == true
+		and pr.groups.debuffs.layout.forceNewLine == nil, "debuffs first, buffs on a line of their own")
+	check(pr.unitToken == "player" and pr.enabled and pr.shown and pr.lineSize == P.dims.width,
+		"player row: the player, on, wrapping at the frame's width")
+	check(pr.flowAnchor == "BOTTOMLEFT" and pr.growth[1] == 1 and pr.growth[2] == 1,
+		"player row: above the frame, growing right (away from the portrait)")
+	local pb, pd, tb = pr.groups.buffs.buttons[1], pr.groups.debuffs.buttons[1], tr.groups.buffs.buttons[1]
+	check(pb.mouseEnabled and pb.tooltipAnchor == "ANCHOR_BOTTOMRIGHT" and pb.given.SetIcon and pb.w == 24,
+		"icons: hover for the tooltip, StzxUI's look, 24 px")
+	check(pb.cancel == "RightButtonUp" and pd.cancel == nil and tb.cancel == nil,
+		"right-click cancels only your own buffs on the player frame")
+
+	-- The game keeps them up to date: StzxUI never reads auras for these frames.
+	local asked = 0
+	local realGet = C_UnitAuras.GetUnitAuras
+	C_UnitAuras.GetUnitAuras = function(...) asked = asked + 1 return realGet(...) end
+	auraState.player = { { auraInstanceID = 5, icon = 1, duration = 0, expirationTime = 0, applications = 0, helpful = true } }
+	Fire("UNIT_AURA", "player")
+	check(#P.auraContainer.buttons == 0, "UNIT_AURA: the frame draws no icons of its own (the game fills the row)")
+
+	-- A new target: its row is told to refresh; the same target isn't.
+	units.target = { name = "Murloc Raider", isPlayer = false }
+	unitState.target = { hp = 100, hpMax = 100, reaction = 2, level = 12, attackable = true }
+	Fire("PLAYER_TARGET_CHANGED")
+	local n = tr.refreshes
+	check(tr.unitToken == "target" and tr.enabled and n >= 1, "new target: the row refreshes for them")
+	check(tr.flowAnchor == "BOTTOMRIGHT" and tr.growth[1] == -1, "target row: growing left (away from its portrait)")
+	Fire("UNIT_FLAGS", "target")
+	Fire("PLAYER_TARGET_CHANGED") -- same target again
+	check(tr.refreshes == n, "...the same target: no needless refresh")
+	unitState.target = { hp = 50, hpMax = 50, reaction = 2, level = 10, attackable = true }
+	Fire("PLAYER_TARGET_CHANGED")
+	check(tr.refreshes == n + 1, "...someone else: refreshed again")
+	check(#T.auraContainer.buttons == 0, "...and still no icons of the frame's own")
+
+	-- Settings.
+	log.settings.STZXUI_UNITFRAMESTARGET_ONLYMINE:SetValue(true)
+	check(tr.groups.debuffs.filter == "HARMFUL|PLAYER", "target: only my debuffs")
+	log.settings.STZXUI_UNITFRAMESPLAYER_SHOWBUFFS:SetValue(false)
+	check(not pr.groups.buffs.enabled and pr.groups.debuffs.enabled, "buffs off: that group off")
+	log.settings.STZXUI_UNITFRAMESPLAYER_SHOWDEBUFFS:SetValue(false)
+	check(not pr.enabled and not pr.shown, "both off: the row stops")
+	log.settings.STZXUI_UNITFRAMESPLAYER_SHOWDEBUFFS:SetValue(true)
+	log.settings.STZXUI_UNITFRAMESPLAYER_SHOWBUFFS:SetValue(true)
+	log.settings.STZXUI_UNITFRAMESPLAYER_AURAPOSITION:SetValue("BELOW")
+	check(pr.flowAnchor == "TOPLEFT" and pr.growth[2] == -1 and pr.points[1].point == "TOPLEFT", "below the frame: grows down")
+	log.settings.STZXUI_UNITFRAMESPLAYER_AURASPACING:SetValue(3)
+	check(pr.groups.buffs.layout.elementSpacing == 3 and pr.groups.debuffs.layout.lineSpacing == 3, "spacing")
+	inCombat = true
+	log.settings.STZXUI_UNITFRAMESPLAYER_AURASIZE:SetValue(30)
+	check(pb.w == 24, "a new size in a fight waits (the game locks the icons)")
+	inCombat = false
+	Fire("PLAYER_REGEN_ENABLED")
+	check(pb.w == 30 and pd.w == 30, "...and applies when the fight ends")
+
+	-- Party and raid.
+	units.party1 = { name = "Liala", surname = "Brightwood", isPlayer = true }
+	unitState.party1 = { class = "DRUID", hp = 300, hpMax = 400 }
+	units.party2 = { name = "Gorr", isPlayer = true }
+	unitState.party2 = { class = "SHAMAN", hp = 400, hpMax = 500 }
+	group.kind, group.units = "party", { "party1" }
+	local PH, RH = StzxUIPartyHeader, StzxUIRaidHeader
+	PH:Show()
+	PH.headerUpdate(PH)
+	local liala = PH[2]
+	local lr = liala.auraRow
+	check(lr and lr.unitToken == "party1" and lr.enabled and lr.groups.debuffs.filter == "HARMFUL"
+		and lr.groups.debuffs.max == 3, "party member: a debuff row for them (3 debuffs)")
+	check(lr.flowAnchor == "TOPLEFT" and lr.growth[1] == 1 and lr.points[1].point == "LEFT" and lr.points[1].rel == liala,
+		"...to the right of the frame, growing right")
+	local li = lr.groups.debuffs.buttons[1]
+	check(li.mouseEnabled and li.passClicks and li.w == 20, "...icons show tooltips but let clicks through to the member")
+	local rr = RH[1].auraRow
+	check(rr and rr.groups.debuffs.filter == "HARMFUL|RAID" and rr.groups.debuffs.max == 2 and rr.flowAnchor == "BOTTOMRIGHT"
+		and rr.growth[1] == -1 and rr.groups.debuffs.buttons[1].w == 14, "raid cells: debuffs I can remove, 2, in the corner")
+	check(not rr.enabled, "...and off while the cell has nobody in it")
+	asked = 0
+	Fire("UNIT_AURA", "party1")
+	check(asked == 0 and not liala.debuffs[1].shown, "party UNIT_AURA: nothing read")
+	local before = lr.refreshes
+	group.units = { "party2" }
+	PH.headerUpdate(PH)
+	check(liala.unit == "party2" and lr.unitToken == "party2" and lr.refreshes == before + 1, "a different member: the row follows them")
+	before = lr.refreshes
+	unitState.party2 = { class = "MAGE", hp = 200, hpMax = 200 } -- "party2" is now someone else
+	Fire("GROUP_ROSTER_UPDATE")
+	check(lr.refreshes == before + 1, "...and when the same slot now means someone else (a roster change), it refreshes too")
+	before = lr.refreshes
+	Fire("UNIT_AURA", "party2")
+	check(lr.refreshes == before, "...but a debuff change is left to the game (no refresh from StzxUI)")
+	log.settings.STZXUI_GROUPPARTY_ONLYDISPELLABLE:SetValue(true)
+	check(lr.groups.debuffs.filter == "HARMFUL|RAID", "\"only debuffs I can remove\" reaches the row")
+	log.settings.STZXUI_GROUPPARTY_SHOWDEBUFFS:SetValue(false)
+	check(not lr.enabled and not lr.shown, "debuffs off: the row stops")
+	log.settings.STZXUI_GROUPPARTY_SHOWDEBUFFS:SetValue(true)
+	check(lr.enabled, "...and on again")
+
+	local complaints = 0
+	for _, line in ipairs(log.prints) do
+		if line:find("debuff row", 1, true) or line:find("rows the game fills in unavailable", 1, true) then complaints = complaints + 1 end
+	end
+	check(complaints == 0, "no row ever failed to set up (no messages in chat)")
+
+	-- Test frames still show pretend debuffs (StzxUI's own icons: no real units there).
+	StzxUI:SetTestMode(true)
+	check(PH.preview.cells[2].debuffs[1].shown, "test frames: pretend debuffs as before")
+	StzxUI:SetTestMode(false)
+
+	C_UnitAuras.GetUnitAuras = realGet
+	group.kind, group.units = nil, {}
+	units.party1, unitState.party1, units.party2, unitState.party2 = nil, nil, nil, nil
+	units.target, unitState.target, auraState.player = nil, nil, nil
+	FakeAuras.Remove()
 end)()
 
 io.write(("%d passed, %d failed\n"):format(passes, failures))

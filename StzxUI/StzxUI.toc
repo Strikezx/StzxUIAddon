@@ -18,6 +18,7 @@ GameMenu.lua
 Movers.lua
 MoveMode.lua
 Auras.lua
+AuraRows.lua
 Threat.lua
 ComboPoints.lua
 Skin.lua
