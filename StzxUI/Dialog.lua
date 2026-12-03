@@ -23,6 +23,7 @@ local dialog
 local function MakeButton(parent, label)
 	local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
 	button:SetSize(110, 24)
+	StzxUI.Skin.StzxButton(button) -- StzxUI's button, not WoW's red one
 	button:SetText(label)
 	return button
 end
@@ -71,6 +72,7 @@ local function BuildDialog()
 	f.line:SetSize(WIDTH - 40, 24)
 	f.line:SetAutoFocus(false)
 	f.line:SetMaxLetters(64)
+	StzxUI.Skin.EditBox(f.line)
 
 	-- Big text box (for profile strings)
 	f.scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")

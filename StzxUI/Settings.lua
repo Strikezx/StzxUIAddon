@@ -138,6 +138,7 @@ end
 local function LandingButton(parent, label, width, height, fontSize, onClick)
 	local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
 	button:SetSize(width, height)
+	StzxUI.Skin.StzxButton(button) -- first: it sets the button's fonts, the size below comes after
 	button:SetText(label)
 	local text = button:GetFontString()
 	if text then text:SetFont(LANDING_FONT, fontSize, "") end

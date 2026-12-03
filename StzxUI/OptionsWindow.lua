@@ -24,12 +24,14 @@
 local StzxUI = _G.StzxUI
 local A = StzxUI.ACCENT
 
-local WIDTH, HEIGHT = 780, 540 -- tall enough for the biggest tab (Gameplay) in the sidebar
+local WIDTH, HEIGHT = 820, 540 -- room right of the last tab; tall enough for the biggest tab (Gameplay)
 local SIDEBAR = 180
 local ROW = 30
 local CONTROL_X = 300 -- where controls start inside the page
 local TOP_BAR = 36 -- the strip with the StzxUI wordmark
-local TAB_H, TAB_W = 28, 96 -- the tab strip under it; six tabs fit right of the sidebar
+local TAB_H, TAB_W = 28, 100 -- the tab strip under it; six tabs fit right of the sidebar
+local TAB_GAP = 2 -- a little space between tabs, so their rounded tops show
+local ROUNDED = "Interface\\AddOns\\StzxUI\\Media\\tab-rounded.png" -- white, rounded top corners
 
 local window
 local current -- the page entry shown
@@ -169,6 +171,7 @@ function MAKERS.checkbox(content)
 	row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
 	row.check:SetSize(26, 26)
 	row.check:SetPoint("LEFT", row, "LEFT", CONTROL_X, 0)
+	StzxUI.Skin.CheckBox(row.check) -- StzxUI's tick box, not WoW's gold tick
 	row.check:SetScript("OnClick", function(self)
 		row.item.setting:SetValue(self:GetChecked() and true or false)
 		Refresh()
@@ -181,6 +184,7 @@ function MAKERS.button(content)
 	row.button = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
 	row.button:SetSize(140, 24)
 	row.button:SetPoint("LEFT", row, "LEFT", CONTROL_X, 0)
+	StzxUI.Skin.StzxButton(row.button) -- StzxUI's button, not WoW's red one
 	row.button:SetScript("OnClick", function() row.item.onClick() Refresh() end)
 	return row
 end
@@ -201,6 +205,7 @@ function MAKERS.dropdown(content)
 	row.button = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
 	row.button:SetSize(200, 24)
 	row.button:SetPoint("LEFT", row, "LEFT", CONTROL_X, 0)
+	StzxUI.Skin.StzxButton(row.button)
 	row.button:SetScript("OnClick", function(self)
 		local item = row.item
 		local list = Choices(item)
@@ -438,6 +443,7 @@ local function Build()
 	version:SetText(StzxUI.version or "dev")
 	local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", 2, 2)
+	StzxUI.Skin.CloseButton(close)
 
 	-- Search.
 	local search = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
@@ -446,11 +452,29 @@ local function Build()
 	search:SetAutoFocus(false)
 	search:SetScript("OnTextChanged", function() StzxUI:RefreshOptionsWindow() end)
 	search:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
+	StzxUI.Skin.EditBox(search)
 	f.search = search
 	local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	hint:SetPoint("LEFT", search, "LEFT", 2, 0)
 	hint:SetText("Search")
 	search:HookScript("OnTextChanged", function(self) hint:SetShown(self:GetText() == "") end)
+
+	-- A rounded-top piece of a tab, tinted. The corners are kept crisp at any
+	-- width by the texture's slice margins (the middle stretches, corners don't).
+	local function Rounded(tab, layer, r, g, b, a)
+		local t = tab:CreateTexture(nil, layer)
+		t:SetPoint("TOPLEFT", TAB_GAP, 0)
+		t:SetPoint("BOTTOMRIGHT", -TAB_GAP, 0)
+		t:SetTexture(ROUNDED)
+		if t.SetTextureSliceMargins then
+			t:SetTextureSliceMargins(8, 8, 8, 8)
+			if t.SetTextureSliceMode and Enum and Enum.UITextureSliceMode then
+				t:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+			end
+		end
+		t:SetVertexColor(r, g, b, a)
+		return t
+	end
 
 	-- A tab per entry in TABS (plus "More"), and a sidebar button per page.
 	f.tabButtons = {}
@@ -465,16 +489,14 @@ local function Build()
 		tab.text = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		tab.text:SetPoint("CENTER", 0, 1)
 		tab.text:SetText(spec.name)
-		local hover = tab:CreateTexture(nil, "HIGHLIGHT")
-		hover:SetAllPoints()
-		hover:SetColorTexture(1, 1, 1, 0.06)
-		-- The open tab: a soft accent wash and an accent line along its bottom.
-		tab.selected = tab:CreateTexture(nil, "BACKGROUND")
-		tab.selected:SetAllPoints()
-		tab.selected:SetColorTexture(A.r, A.g, A.b, 0.12)
+		-- Every tab: a faint rounded shape; brighter under the mouse.
+		Rounded(tab, "BACKGROUND", 1, 1, 1, 0.035)
+		Rounded(tab, "HIGHLIGHT", 1, 1, 1, 0.06)
+		-- The open tab: an accent wash and an accent line along its bottom.
+		tab.selected = Rounded(tab, "BORDER", A.r, A.g, A.b, 0.18)
 		local mark = tab:CreateTexture(nil, "ARTWORK")
-		mark:SetPoint("BOTTOMLEFT", 4, 0)
-		mark:SetPoint("BOTTOMRIGHT", -4, 0)
+		mark:SetPoint("BOTTOMLEFT", TAB_GAP, 0)
+		mark:SetPoint("BOTTOMRIGHT", -TAB_GAP, 0)
 		mark:SetHeight(2)
 		mark:SetColorTexture(A.r, A.g, A.b, 1)
 		tab.mark = mark
@@ -514,6 +536,9 @@ local function Build()
 	test:SetPoint("BOTTOMLEFT", 12, 12)
 	test:SetText("Test frames")
 	test:SetScript("OnClick", function() StzxUI:ToggleTestMode() end)
+	StzxUI.Skin.StzxButton(move)
+	StzxUI.Skin.StzxButton(test)
+	f.moveButton, f.testButton = move, test
 
 	-- The page: a scrolling area (mouse wheel).
 	f.pageTitle = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")

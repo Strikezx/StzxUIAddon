@@ -158,6 +158,9 @@ function Frame:GetText() return self.text end
 function Frame:SetFormattedText(fmt, ...) self.text = fmt:format(...) end
 function Frame:SetChecked(v) self.checked = v end
 function Frame:GetChecked() return self.checked end
+function Frame:SetCheckedTexture(t) self.checkedTex = self.checkedTex or self:CreateTexture(); self.checkedTex.texture = t end
+function Frame:GetCheckedTexture() return self.checkedTex end
+function Frame:GetDisabledCheckedTexture() return self.disabledCheckedTex end
 function Frame:Click(button) if self.scripts.OnClick then self.scripts.OnClick(self, button or "LeftButton") end end
 function Frame:EnableKeyboard(v) self.keyboard = v end
 function Frame:SetPropagateKeyboardInput(v) self.propagate = v end
@@ -3818,6 +3821,16 @@ do -- Tabs along the top; the sidebar lists the open tab's pages only.
 		"tabs in a row along the top: General, Frames, Look ...")
 	check(tabs.General.points[1].x == 180 and tabs.History.points[1].x + tabs.History.w <= OW.w,
 		"tabs start in line with the sidebar's edge and the last one fits inside the window")
+	check(OW.w == 820 and OW.w - (tabs.History.points[1].x + tabs.History.w) >= 30,
+		"the window is wide enough to leave room right of the last tab")
+	local rounded = 0
+	for _, region in ipairs({ tabs.Frames:GetRegions() }) do
+		if region.texture and tostring(region.texture):find("tab%-rounded%.png") then rounded = rounded + 1 end
+	end
+	check(rounded == 3 and tostring(tabs.Frames.selected.texture):find("tab%-rounded%.png"),
+		"tabs are drawn with the rounded-top texture (base, hover, open)")
+	check(StzxUI.Skin.IsSkinned(OW.moveButton) and StzxUI.Skin.IsSkinned(OW.testButton) and StzxUI.Skin.IsSkinned(OW.search),
+		"Move mode, Test frames and the search box wear StzxUI's look")
 	check(tabs.General.selected.shown and not tabs.Frames.selected.shown, "the General tab is open")
 	check(byTitle.General.shown and byTitle.Sections.shown and byTitle.Profiles.shown and not byTitle.Skins.shown
 		and not byTitle["Unit Frames"].shown, "the sidebar shows only General's pages")

@@ -47,6 +47,8 @@ local fills = setmetatable({}, { __mode = "k" })    -- texture -> its base alpha
 local tabs = setmetatable({}, { __mode = "k" })     -- tab -> its StzxUI parts
 local sideTabs = setmetatable({}, { __mode = "k" }) -- side tab -> its backdrop
 local PaintSideTab -- defined with the side tabs, below
+local washes = setmetatable({}, { __mode = "k" })   -- StzxUI button -> its accent wash texture
+local PaintWash -- defined with StzxUI's own buttons, below
 local mode, opacity = "ACCENT", 0.92
 local level = "FULL" -- FULL: everything inside windows too; FRAMES: window frames, tabs, buttons only
 
@@ -86,6 +88,7 @@ function Skin.Refresh()
 	for texture in pairs(fills) do PaintFill(texture) end
 	for tab in pairs(tabs) do Skin.PaintTab(tab) end
 	for tab in pairs(sideTabs) do PaintSideTab(tab) end
+	for _, wash in pairs(washes) do PaintWash(wash) end
 end
 
 -- One backdrop's edge in a colour of its own (e.g. a tooltip in its item's
@@ -176,6 +179,50 @@ function Skin.Button(button)
 	if button.GetHighlightTexture then Hide(button:GetHighlightTexture()) end
 	local back = Skin.Backdrop(button, { edge = "soft", fill = { 0.05, 0.055, 0.07 } })
 	HoverEdges(button, back.edges)
+end
+
+-- StzxUI's own buttons (options window, move mode, StzxUI's windows): the
+-- flat button above plus a wash of the accent colour, brighter on hover and
+-- when pressed, and white text. So the red WoW button turns StzxUI blue (or
+-- whichever accent is chosen).
+local WASH = { idle = 0.16, hover = 0.30, down = 0.45 }
+function PaintWash(texture, state)
+	local A = StzxUI.ACCENT
+	texture:SetColorTexture(A.r, A.g, A.b, WASH[state or "idle"])
+end
+function Skin.StzxButton(button)
+	if not button or washes[button] then return end
+	Skin.Button(button)
+	local wash = button:CreateTexture(nil, "BACKGROUND", nil, -7) -- over the dark fill, under the text
+	wash:SetAllPoints(button)
+	washes[button] = wash
+	PaintWash(wash)
+	button:HookScript("OnEnter", function() PaintWash(wash, "hover") end)
+	button:HookScript("OnLeave", function() PaintWash(wash) end)
+	button:HookScript("OnMouseDown", function() PaintWash(wash, "down") end)
+	button:HookScript("OnMouseUp", function(self) PaintWash(wash, self:IsMouseOver() and "hover" or nil) end)
+	if button.SetNormalFontObject then
+		button:SetNormalFontObject("GameFontHighlight")
+		button:SetHighlightFontObject("GameFontHighlight")
+		button:SetDisabledFontObject("GameFontDisable")
+	end
+end
+
+-- An input box (Blizzard's InputBoxTemplate: Left / Middle / Right pieces): flat, soft edge.
+function Skin.EditBox(box)
+	if not box or skinned[box] then return end
+	skinned[box] = "editbox"
+	for _, key in ipairs({ "Left", "Middle", "Right" }) do Hide(box[key]) end
+	local back = OwnFrame(box)
+	back:SetPoint("TOPLEFT", -5, 0)
+	back:SetPoint("BOTTOMRIGHT", 0, 0)
+	back:SetFrameLevel(math.max(0, box:GetFrameLevel() - 1))
+	local b = Skin.Backdrop(back, { edge = "soft", fill = { 0, 0, 0 }, alpha = 0.6 })
+	box:HookScript("OnEditFocusGained", function()
+		local r, g, bl = Skin.EdgeColour()
+		for _, line in ipairs(b.edges) do line:SetColorTexture(r, g, bl, 1) end
+	end)
+	box:HookScript("OnEditFocusLost", function() for _, line in ipairs(b.edges) do PaintEdge(line) end end)
 end
 
 -- The red X in a window's corner: a flat square with an x.

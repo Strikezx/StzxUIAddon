@@ -101,6 +101,7 @@ end
 local function Button(parent, text, width, onClick)
 	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
 	b:SetSize(width, 20)
+	StzxUI.Skin.StzxButton(b)
 	b:SetText(text)
 	b:SetScript("OnClick", onClick)
 	return b

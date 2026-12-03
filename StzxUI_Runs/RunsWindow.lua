@@ -119,6 +119,7 @@ local function Build()
 
 	local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", 2, 2)
+	StzxUI.Skin.CloseButton(close)
 
 	-- Column headings.
 	local x = 12
@@ -168,11 +169,13 @@ local function Build()
 	f.newer = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 	f.newer:SetSize(80, 22)
 	f.newer:SetPoint("BOTTOMLEFT", 10, 10)
+	StzxUI.Skin.StzxButton(f.newer)
 	f.newer:SetText("Newer")
 	f.newer:SetScript("OnClick", function() Page(-ROWS) end)
 	f.older = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 	f.older:SetSize(80, 22)
 	f.older:SetPoint("BOTTOMRIGHT", -10, 10)
+	StzxUI.Skin.StzxButton(f.older)
 	f.older:SetText("Older")
 	f.older:SetScript("OnClick", function() Page(ROWS) end)
 	f.count = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
