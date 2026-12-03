@@ -40,6 +40,10 @@ local MarkerWheel = StzxUI:NewModule("MarkerWheel", ADDON_NAME, {
 })
 
 local RADIUS, SLICE = 78, 34
+-- The disc behind the slots, drawn 200 px across (on screen, at wheel size
+-- 100%). Art for it is 256 px, so 1 screen px = 1.28 art px: slot centres
+-- 100 art px from the middle, slots 22 art px in radius, outer edge at 122.
+local RING = 200
 local ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
 local CLEAR_ICON = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
 -- Round the ring clockwise from the top (Blizzard's numbers: 1 star, 2
@@ -119,7 +123,7 @@ local function Build()
 	wheel:Hide()
 	local ring = wheel:CreateTexture(nil, "BACKGROUND")
 	ring:SetPoint("CENTER")
-	ring:SetSize(RADIUS * 2 + SLICE - 6, RADIUS * 2 + SLICE - 6)
+	ring:SetSize(RING, RING)
 	ring:SetTexture("Interface\\Buttons\\WHITE8x8")
 	ring:SetVertexColor(0.05, 0.06, 0.08, 0.6)
 	if wheel.CreateMaskTexture then -- a round disc behind the slices
