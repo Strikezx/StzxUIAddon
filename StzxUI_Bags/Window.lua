@@ -29,6 +29,13 @@ local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 local window
 local buttons = {}   -- "bag:slot" -> item button
 local headers = {}   -- pool of section header font strings
+local headerIcons = {} -- ...and the small icon before each one
+-- Section icons (Augure's art: white, tinted with the accent colour here).
+-- Sections without one (Other, Empty) just show their name.
+local ICONS = "Interface\\AddOns\\StzxUI\\Media\\bag-section-"
+local ICON_SIZE = 14
+local HAS_ICON = { NEW = "new", GEAR = "gear", QUEST = "quest", CONSUMABLE = "consumable", TRADE = "trade",
+	RECIPE = "recipe", BAGS = "bags", KEYS = "keys", JUNK = "junk" }
 local items = {}     -- what's in the bags now: list of item tables (see ns.ReadSlot)
 local layoutPending = false
 
@@ -124,8 +131,11 @@ local function Header(i)
 		h:SetFont(FONT, 11, "")
 		h:SetTextColor(A.r, A.g, A.b)
 		headers[i] = h
+		local icon = window.content:CreateTexture(nil, "OVERLAY")
+		icon:SetSize(ICON_SIZE, ICON_SIZE)
+		headerIcons[i] = icon
 	end
-	return h
+	return h, headerIcons[i]
 end
 
 -- Can the buttons be moved right now? (Blizzard's item buttons aren't
@@ -163,7 +173,10 @@ function ns.Layout()
 	end
 
 	for _, button in pairs(buttons) do button:Hide() end
-	for _, h in ipairs(headers) do h:Hide() end
+	for i, h in ipairs(headers) do
+		h:Hide()
+		headerIcons[i]:Hide()
+	end
 
 	local y, headerIndex = -4, 0
 	local function Place(list)
@@ -178,11 +191,20 @@ function ns.Layout()
 		local rows = math.ceil(#list / columns)
 		y = y - rows * (size + GAP) - SECTION_GAP
 	end
-	local function Title(text)
+	local function Title(text, key)
 		headerIndex = headerIndex + 1
-		local h = Header(headerIndex)
+		local h, icon = Header(headerIndex)
+		local x = PAD
+		if HAS_ICON[key] then
+			icon:SetTexture(ICONS .. HAS_ICON[key] .. ".png")
+			icon:SetVertexColor(A.r, A.g, A.b) -- follows the accent colour
+			icon:ClearAllPoints()
+			icon:SetPoint("TOPLEFT", window.content, "TOPLEFT", PAD, y + 1)
+			icon:Show()
+			x = PAD + ICON_SIZE + 4
+		end
 		h:ClearAllPoints()
-		h:SetPoint("TOPLEFT", window.content, "TOPLEFT", PAD, y)
+		h:SetPoint("TOPLEFT", window.content, "TOPLEFT", x, y)
 		h:SetText(text)
 		h:Show()
 		y = y - HEADER
@@ -193,7 +215,7 @@ function ns.Layout()
 		if section.key == "EMPTY" then
 			-- One free slot to drop items on, and how many there are.
 			if #empties > 0 and query == "" then
-				Title(("%s (%d)"):format(section.label, #empties))
+				Title(("%s (%d)"):format(section.label, #empties), section.key)
 				Place({ { bag = empties[1].bag, slot = empties[1].slot } })
 			end
 		else
@@ -201,7 +223,7 @@ function ns.Layout()
 			if list and #list > 0 then
 				table.sort(list, ns.SortItems)
 				-- Ungrouped: one list with no heading.
-				if db.grouped then Title(("%s (%d)"):format(section.label, #list)) end
+				if db.grouped then Title(("%s (%d)"):format(section.label, #list), section.key) end
 				if section.key == "JUNK" and MerchantFrame and MerchantFrame:IsShown() then
 					window.sellJunk:ClearAllPoints()
 					window.sellJunk:SetPoint("TOPRIGHT", window.content, "TOPRIGHT", -PAD, y + HEADER + 1)

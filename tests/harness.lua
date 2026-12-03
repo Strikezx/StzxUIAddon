@@ -5439,6 +5439,14 @@ end)()
 		"sections: new, gear, quest, consumables, trade goods, other, junk, empty (only those with something)")
 	check(Heading("New items").points[1].y > Heading("Gear").points[1].y and Heading("Gear").points[1].y > Heading("Junk").points[1].y
 		and Heading("Junk").points[1].y > Heading("Empty").points[1].y, "...in order, top to bottom")
+	local function IconFor(name)
+		for _, r in ipairs({ W.content:GetRegions() }) do
+			if r.shown and type(r.texture) == "string" and r.texture:find("bag%-section%-" .. name .. "%.png$") then return r end
+		end
+	end
+	check(IconFor("gear") and IconFor("junk") and IconFor("quest") and not IconFor("recipe")
+		and Heading("Gear").points[1].x > Heading("Other").points[1].x,
+		"section headings have Augure's icons (Other and Empty just their name)")
 	local axe = StzxUIBagItem2_1
 	check(axe and axe:GetBagID() == 0 and axe:GetID() == 1 and axe.shown and axe.itemTexture == 1100 and axe.quality == 2,
 		"each slot has Blizzard's item button: bag and slot set, icon and quality shown")
