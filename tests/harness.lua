@@ -1608,6 +1608,63 @@ StzxUIDialog.cancelButton:Click()
 StzxUIDB.core.accent = "STZX"
 Reload()
 check(StzxUI.ACCENT.r == 0.31, "back to StzxUI blue")
+
+-- 10b. StzxUI in the Game Menu. A stand-in menu that builds its buttons the
+-- way Blizzard's GameMenuFrameMixin:InitButtons does (numbered in order,
+-- AddSection leaving a gap above the next one).
+do
+	BLIZZARD_STORE, GAMEMENU_OPTIONS = "Shop", "Options"
+	local menu = CreateFrame("Frame", "GameMenuFrame")
+	function menu:AddSection() self.sectionSpacing = 20 end
+	function menu:AddButton(text, onClick)
+		local b = CreateFrame("Button", nil, self)
+		b:SetText(text)
+		b:SetScript("OnClick", onClick)
+		b.layoutIndex, self.nextLayoutIndex = self.nextLayoutIndex, self.nextLayoutIndex + 1
+		b.topPadding, self.sectionSpacing = self.sectionSpacing, nil
+		table.insert(self.buttons, b)
+		return b
+	end
+	function menu:MarkDirty() self.dirty = true end
+	function menu:InitButtons()
+		self.buttons, self.nextLayoutIndex, self.sectionSpacing = {}, 1, nil
+		self:AddButton("Options") self:AddButton("Shop")
+		self:AddSection()
+		self:AddButton("AddOns") self:AddButton("Edit Mode") self:AddButton("Support")
+		self:AddSection()
+		self:AddButton("Log Out") self:AddButton("Exit Game")
+	end
+	StzxUI:HookGameMenu() -- at login there was no menu in the test client
+	local function Order()
+		table.sort(menu.buttons, function(x, y) return x.layoutIndex < y.layoutIndex end)
+		local list = {}
+		for _, b in ipairs(menu.buttons) do list[#list + 1] = (b:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+		return table.concat(list, ",")
+	end
+	menu:InitButtons()
+	check(Order() == "Options,Shop,StzxUI,AddOns,Edit Mode,Support,Log Out,Exit Game",
+		"Game Menu: StzxUI sits under Shop, everything else keeps its order")
+	local stzx = menu.stzxButton
+	check(stzx:GetText():find("^|cff4fc2f7Stzx|rUI$") ~= nil, "...\"Stzx\" in the accent colour, \"UI\" in white")
+	local addons
+	for _, b in ipairs(menu.buttons) do if b:GetText() == "AddOns" then addons = b end end
+	check(stzx.topPadding == 20 and addons.topPadding == nil and menu.dirty,
+		"...the gap that was above AddOns is above StzxUI now (StzxUI heads that group)")
+	menu:Show()
+	stzx:Click()
+	check(not menu:IsShown() and StzxUIOptions and StzxUIOptions:IsShown(), "...clicking it closes the menu and opens StzxUI's options")
+	StzxUIOptions:Hide()
+	StzxUI.db.core.gameMenuButton = false
+	menu:InitButtons()
+	check(Order() == "Options,Shop,AddOns,Edit Mode,Support,Log Out,Exit Game", "...and with the option off, the menu is Blizzard's own")
+	StzxUI.db.core.gameMenuButton = true
+	menu.buttons = {}
+	menu:InitButtons()
+	BLIZZARD_STORE = "Shop (none)" -- no Shop on this account: StzxUI goes under Options
+	menu:InitButtons()
+	check(Order():find("^Options,StzxUI,") ~= nil, "...with no Shop, it goes under Options")
+	BLIZZARD_STORE = "Shop"
+end
 check(StzxUI.BACKGROUND.b == 0.035, "...and StzxUI's own blue-black behind windows")
 
 ---------------------------------------------------------------------------

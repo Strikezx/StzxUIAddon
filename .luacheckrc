@@ -25,6 +25,8 @@ globals = {
 
 -- Game globals StzxUI reads (add new ones here as modules grow)
 read_globals = {
+	-- Game Menu (GameMenu.lua)
+	"GameMenuFrame", "HideUIPanel",
 	-- Rares: macros, world map pins, waypoints
 	"GetMacroIndexByName", "GetMacroInfo", "EditMacro", "CreateMacro", "UiMapPoint", "C_SuperTrack", "WorldMapFrame",
 	"MapCanvasDataProviderMixin", "MapCanvasPinMixin", "Mixin", "CreateFromMixins", "UpdateUIPanelPositions",

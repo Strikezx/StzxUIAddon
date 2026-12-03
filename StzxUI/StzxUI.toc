@@ -14,6 +14,7 @@ Dialog.lua
 Settings.lua
 StarterLayouts.lua
 OptionsWindow.lua
+GameMenu.lua
 Movers.lua
 MoveMode.lua
 Auras.lua

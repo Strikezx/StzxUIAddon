@@ -256,6 +256,9 @@ function StzxUI:CreateSettingsPanel()
 	self:AddAccentChoice(category, "Core")
 	self:AddCheckbox(category, core, "chatMessages", "Show StzxUI notices in chat",
 		"Short messages such as \"Declined a duel from ...\". Replies to /stzx commands always show.")
+	self:AddCheckbox(category, core, "gameMenuButton", "StzxUI in the Game Menu",
+		"A StzxUI button in the Game Menu (Esc), under Shop, that opens these options. "
+		.. "Shows the next time you open the menu.")
 	-- Move mode's options live on the Moving Frames page: see AddMoveModeOptions.
 end
 

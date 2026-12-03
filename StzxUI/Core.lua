@@ -88,6 +88,7 @@ StzxUI.CORE_DEFAULTS = {
 	gridSize = 16,         -- grid spacing in move mode
 	hiddenCategories = {}, -- move mode: [category] = true to hide its boxes
 	withEditMode = true,   -- opening Blizzard's Edit Mode opens move mode too
+	gameMenuButton = true, -- a StzxUI button in the Game Menu (Esc), under Shop
 }
 
 ---------------------------------------------------------------------------
