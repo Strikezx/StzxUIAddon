@@ -15,7 +15,7 @@ ignore = {
 
 -- Globals StzxUI creates
 globals = {
-	"StzxUIBattlegroundsDB", "StzxUIWorldPvPDB", "StzxUIRaresDB", "StzxUIRarePinMixin", "StzxUIWindowsDB",
+	"StzxUIBattlegroundsDB", "StzxUIWorldPvPDB", "StzxUIFlightsDB", "StzxUIRaresDB", "StzxUIRarePinMixin", "StzxUIWindowsDB",
 	"StzxUI",
 	"StzxUIDB", "StzxUIRunsDB", "StzxUISocialDB", "StzxUIFishingDB", "StzxUIInventoryDB",
 	"SlashCmdList",
@@ -25,6 +25,9 @@ globals = {
 
 -- Game globals StzxUI reads (add new ones here as modules grow)
 read_globals = {
+	-- Flight timer (FlightTimer.lua)
+	"TakeTaxiNode", "TaxiNodeName", "TaxiNodeGetType", "NumTaxiNodes", "GetNumRoutes", "TaxiGetNodeSlot",
+	"TaxiNodePosition", "TaxiRequestEarlyLanding",
 	-- Game Menu (GameMenu.lua)
 	"GameMenuFrame", "HideUIPanel",
 	-- Rares: macros, world map pins, waypoints

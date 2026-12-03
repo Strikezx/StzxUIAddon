@@ -1417,6 +1417,7 @@ log.settings.STZXUI_SECTION_COMBAT:SetValue(false)
 log.settings.STZXUI_SECTION_REMINDERS:SetValue(false)
 log.settings.STZXUI_SECTION_WORLDPVP:SetValue(false)
 log.settings.STZXUI_SECTION_THREATMETER:SetValue(false)
+log.settings.STZXUI_SECTION_FLIGHTTIMER:SetValue(false)
 Reload()
 check(not StzxUI:GetModule("Info").active and StzxUI.movers.InfoStats == nil and not Category("Info & Data Bars"), "Info stays off: no frames, no page")
 check(log.settings.STZXUI_SECTION_INFO:GetValue() == false, "its switch shows off")
@@ -1436,6 +1437,7 @@ log.settings.STZXUI_SECTION_RUNS:SetValue(true)
 log.settings.STZXUI_SECTION_FISHING:SetValue(true)
 log.settings.STZXUI_SECTION_BLIZZARDFRAMES:SetValue(true)
 log.settings.STZXUI_SECTION_THREATMETER:SetValue(true)
+log.settings.STZXUI_SECTION_FLIGHTTIMER:SetValue(true)
 check(StzxUIDB.profiles.Default.enabled.Info == nil, "switching on clears the flag")
 Reload()
 check(StzxUI:GetModule("Info").enabled and StzxUI.movers.InfoStats, "Info back after reload")
@@ -2709,6 +2711,7 @@ check(Button("Party & Raid", "Test frames"), "button on the Party & Raid page")
 log.settings.STZXUI_SECTION_GROUPFRAMES:SetValue(false)
 log.settings.STZXUI_SECTION_NAMEPLATES:SetValue(false)
 log.settings.STZXUI_SECTION_THREATMETER:SetValue(false)
+log.settings.STZXUI_SECTION_FLIGHTTIMER:SetValue(false)
 Reload()
 SlashCmdList.STZXUI("test")
 check(lastPrint():find("nothing has test frames", 1, true), "Party & Raid off: says so")
@@ -2718,6 +2721,7 @@ StzxUI:ExitMoveMode()
 log.settings.STZXUI_SECTION_GROUPFRAMES:SetValue(true)
 log.settings.STZXUI_SECTION_NAMEPLATES:SetValue(true)
 log.settings.STZXUI_SECTION_THREATMETER:SetValue(true)
+log.settings.STZXUI_SECTION_FLIGHTTIMER:SetValue(true)
 Reload()
 
 ---------------------------------------------------------------------------
@@ -4983,6 +4987,118 @@ end)()
 	unitState.target, units.target = nil, nil
 	nameplates = {}
 	for i = 1, 2 do units["nameplate" .. i], unitState["nameplate" .. i] = nil, nil end
+end)()
+
+---------------------------------------------------------------------------
+-- 48. Flight timer: learn a route, then count it down
+---------------------------------------------------------------------------
+;(function()
+	StzxUIFlightsDB = nil
+	-- A small flight map: Ironforge (you are here) -> Thelsamar -> Lakeshire.
+	local nodes = {
+		{ name = "Ironforge, Dun Morogh", type = "CURRENT", x = 0.50, y = 0.30 },
+		{ name = "Thelsamar, Loch Modan", type = "REACHABLE", x = 0.60, y = 0.30 },
+		{ name = "Lakeshire, Redridge", type = "REACHABLE", x = 0.60, y = 0.70 },
+	}
+	local taken
+	local function Taxi()
+		function NumTaxiNodes() return #nodes end
+		function TaxiNodeName(i) return nodes[i] and nodes[i].name end
+		function TaxiNodeGetType(i) return nodes[i] and nodes[i].type or "NONE" end
+		function TaxiNodePosition(i) return nodes[i].x, nodes[i].y end
+		function GetNumRoutes(i) return i == 3 and 2 or 1 end -- to Lakeshire: two hops
+		function TaxiGetNodeSlot(i, hop, source)
+			if i == 3 then
+				if hop == 1 then return source and 1 or 2 end
+				return source and 2 or 3
+			end
+			return source and 1 or i
+		end
+		function TakeTaxiNode(i) taken = i end
+		function TaxiRequestEarlyLanding() end
+	end
+	StartGame(StzxUIDB, Taxi)
+	local FT = StzxUI:GetModule("FlightTimer")
+	local bar = StzxUIFlightTimer
+	local function Run(seconds)
+		for _ = 1, math.floor(seconds / 0.1 + 0.5) do
+			now = now + 0.1
+			if bar.shown then bar.scripts.OnUpdate(bar, 0.1) end
+		end
+	end
+
+	-- The small pieces.
+	check(FT.ShortName("Ironforge, Dun Morogh") == "Ironforge" and FT.ShortName("Booty Bay") == "Booty Bay",
+		"flight timer: short place names")
+	check(FT.FormatTime(75) == "1:15" and FT.FormatTime(3725) == "1:02:05" and FT.FormatTime(-3) == "0:00",
+		"flight timer: times as m:ss (h:mm:ss past an hour, never negative)")
+	local f = FT.StopFractions({ { x = 0, y = 0 }, { x = 3, y = 0 }, { x = 3, y = 1 } })
+	check(#f == 1 and math.abs(f[1] - 0.75) < 1e-9, "flight timer: a stop sits at its share of the distance flown")
+	check(FT.RouteKey("A", "C", { { name = "B" } }) == "A > B > C", "flight timer: a route is its start, stops and end")
+	check(not FT.Learn("short", 3) and FT.Known("short") == nil, "flight timer: a flight under 5 s isn't saved")
+
+	-- First time on the route: the bar counts up and learns it.
+	TakeTaxiNode(3)
+	check(taken == 3 and bar.shown and not bar.wanted, "picking a flight: the bar waits for take-off (Blizzard's click still goes through)")
+	extra.taxi = true
+	Run(1)
+	check(bar.wanted and bar:GetAlpha() > 0 and bar.fromText.text == "Ironforge" and bar.toText.text == "Lakeshire",
+		"take-off: the bar fades in, from Ironforge to Lakeshire")
+	check(bar.learning.shown and not bar.fill.shown and not bar.you.shown, "...a new route: \"learning this route\", no progress yet")
+	check(bar.ticks[1] and bar.ticks[1].shown and math.abs(bar.ticks[1].points[1].x - 320 * 0.2) < 0.01,
+		"...the Thelsamar stop is ticked a fifth of the way along (by map distance)")
+	Run(59)
+	check(bar.timeText.text == "1:00" or bar.timeText.text == "0:59", "...and counts up: about 1:00 flown (" .. bar.timeText.text .. ")")
+	extra.taxi = false
+	Run(1)
+	local key = "Ironforge, Dun Morogh > Thelsamar, Loch Modan > Lakeshire, Redridge"
+	local learned = FT.Known(key)
+	check(learned and learned >= 59 and learned <= 61, "landing at the end saves the route's time (about 60 s)")
+	check(not bar.shown, "...and the bar fades out")
+
+	-- Second time: a countdown, progress and the next stop named.
+	TakeTaxiNode(3)
+	extra.taxi = true
+	Run(6)
+	check(bar.fill.shown and bar.you.shown and not bar.learning.shown, "same route again: real progress")
+	check(bar.stopText.shown and bar.stopText.text == "Thelsamar", "...the next stop named under its tick")
+	local left = learned - 6
+	check(bar.timeText.text == FT.FormatTime(left) or bar.timeText.text == FT.FormatTime(left + 1),
+		"...and a countdown (" .. bar.timeText.text .. ")")
+	Run(20)
+	check(not bar.stopText.shown and bar.ticks[1].vertex[1] == StzxUI.ACCENT.r, "past the stop: its tick turns accent, no stop name left to show")
+
+	-- /reload mid-flight: picked up again, still counting down.
+	StartGame(StzxUIDB, function() Taxi() extra.taxi = true end)
+	bar, FT = StzxUIFlightTimer, StzxUI:GetModule("FlightTimer")
+	Run(0.5)
+	check(bar.wanted and bar.fill.shown and bar.toText.text == "Lakeshire", "/reload mid-flight: the bar comes back, still counting down")
+
+	-- Landing early isn't the route's time.
+	TaxiRequestEarlyLanding()
+	extra.taxi = false
+	Run(1)
+	check(FT.Known(key) == learned, "landing early (Land button or Blizzard's) doesn't change the saved time")
+	check(StzxUIFlightsDB.current == nil, "...and the flight in progress is cleared")
+
+	-- Test frames: a sample flight to place it.
+	StzxUI:SetTestMode(true)
+	check(bar.wanted and bar.fill.shown and bar.toText.text == "Lakeshire" and not bar.land.shown,
+		"test frames: a sample flight (no Land button)")
+	StzxUI:SetTestMode(false)
+	Run(1)
+	check(not bar.shown, "...gone again with test frames off")
+
+	-- Switched off: picking a flight does nothing.
+	FT.db.enabled = false
+	TakeTaxiNode(3)
+	extra.taxi = true
+	Run(2)
+	check(not bar.wanted, "flight timer off: no bar")
+	extra.taxi = false
+	FT.db.enabled = true
+	Run(1)
+	check(FT.CountRoutes() == 1, "one route learned")
 end)()
 
 io.write(("%d passed, %d failed\n"):format(passes, failures))
