@@ -227,13 +227,13 @@ end
 -- `ownerName` keeps the two settings' names apart.
 StzxUI.ACCENT_CHOICES = {
 	{ "STZX", "StzxUI blue" }, { "CLASS", "My class colour" },
-	{ "RED", "Red (#CC1111, on #0D0D0D black)" }, { "BRIGHTRED", "Bright red (#FF3333, on #0D0D0D black)" },
+	{ "RED", "Red/Black" },
 }
 function StzxUI:AddAccentChoice(page, ownerName)
 	local owner = { name = ownerName, db = self.db.core, defaults = self.CORE_DEFAULTS }
 	self:AddDropdown(page, owner, "accent", "Accent colour",
 		"The colour of StzxUI's highlights: move mode, windows, frame rings, skinned windows' edges. "
-		.. "The reds also switch the dark behind windows to a neutral black. Changes apply after a reload.",
+		.. "Red/Black also switches the dark behind windows to a neutral black. Changes apply after a reload.",
 		self.ACCENT_CHOICES,
 		function() self:AskReload("The accent colour changes after a reload.") end)
 end

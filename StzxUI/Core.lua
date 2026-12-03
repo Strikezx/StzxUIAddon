@@ -29,9 +29,11 @@ local STZX_BLUE = { r = 0.31, g = 0.76, b = 0.97 }
 -- windows); without one, StzxUI's usual blue-black is used.
 local NEUTRAL_BLACK = { r = 0.051, g = 0.051, b = 0.051 } -- #0D0D0D
 StzxUI.PALETTES = {
-	RED = { accent = { r = 0.8, g = 0.067, b = 0.067 }, background = NEUTRAL_BLACK },    -- #CC1111
-	BRIGHTRED = { accent = { r = 1, g = 0.2, b = 0.2 }, background = NEUTRAL_BLACK },    -- #FF3333
+	RED = { accent = { r = 0.8, g = 0.067, b = 0.067 }, background = NEUTRAL_BLACK },    -- #CC1111 ("Red/Black")
 }
+-- Choices that no longer exist, and what they became: Bright red (#FF3333)
+-- was dropped on Dec 2, 2026 in favour of Red/Black.
+local RETIRED_ACCENTS = { BRIGHTRED = "RED" }
 
 -- The dark behind StzxUI's windows. Changed in place, like ACCENT.
 local STZX_BACKGROUND = { r = 0.025, g = 0.028, b = 0.035 }
@@ -160,6 +162,10 @@ StzxUI.ApplyDefaults = ApplyDefaults
 function StzxUI:ApplyAccent()
 	local accent, colour, background = self.ACCENT, STZX_BLUE, STZX_BACKGROUND
 	local choice = self.db and self.db.core.accent
+	if choice and RETIRED_ACCENTS[choice] then
+		choice = RETIRED_ACCENTS[choice]
+		self.db.core.accent = choice -- saved, so the drop-down shows it too
+	end
 	local palette = choice and self.PALETTES[choice]
 	if palette then
 		colour, background = palette.accent, palette.background or STZX_BACKGROUND

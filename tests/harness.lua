@@ -1594,9 +1594,14 @@ StzxUIDB.core.accent = "RED"
 Reload()
 check(StzxUI.ACCENT.r == 0.8 and StzxUI.ACCENT.g == 0.067, "red palette: #CC1111 accent")
 check(StzxUI.BACKGROUND.r == 0.051 and StzxUI.BACKGROUND.b == 0.051, "...on #0D0D0D black")
-StzxUIDB.core.accent = "BRIGHTRED"
+StzxUIDB.core.accent = "BRIGHTRED" -- retired choice
 Reload()
-check(StzxUI.ACCENT.r == 1 and StzxUI.ACCENT.g == 0.2, "bright red palette: #FF3333")
+check(StzxUI.ACCENT.r == 0.8 and StzxUIDB.core.accent == "RED", "Bright red (retired) turns into Red/Black, and is saved as such")
+do
+	local labels = {}
+	for _, choice in ipairs(StzxUI.ACCENT_CHOICES) do labels[#labels + 1] = choice[2] end
+	check(table.concat(labels, ",") == "StzxUI blue,My class colour,Red/Black", "accent choices: blue, class colour, Red/Black")
+end
 log.settings.STZXUI_SKINSACCENT_ACCENT:SetValue("RED")
 check(StzxUIDB.core.accent == "RED" and DialogShown(), "the Skins page has the same accent choice (one saved value, asks to reload)")
 StzxUIDialog.cancelButton:Click()
