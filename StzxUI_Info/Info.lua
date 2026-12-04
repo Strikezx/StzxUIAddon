@@ -389,14 +389,18 @@ local function Slots(bag)
 	return Plain((C_Container.GetContainerNumFreeSlots(bag))) or 0, total
 end
 
--- Free and total slots in your bags (not the reagent bag).
+-- Free and total slots in your ordinary bags (not the reagent bag, and not
+-- quivers, ammo pouches or other bags that only hold one kind of item):
+-- the same number Blizzard's backpack button shows.
 function Info.BagSpace()
-	local free, total = 0, 0
+	local total = 0
 	for _, bag in ipairs(BAGS) do
-		local f, t = Slots(bag)
-		free, total = free + f, total + t
+		if StzxUI.IsGeneralBag(bag) then
+			local _, t = Slots(bag)
+			total = total + t
+		end
 	end
-	return free, total
+	return StzxUI.FreeBagSlots(), total
 end
 
 function Info.BagText()

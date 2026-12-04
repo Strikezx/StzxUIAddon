@@ -144,6 +144,33 @@ function StzxUI.Plain(value)
 	return value
 end
 
+-- Bag space, counted the way Blizzard's backpack button counts it: only
+-- ordinary bags. Quivers, ammo pouches, soul bags, herb bags and the keyring
+-- only take their own kind of item, so their free slots aren't "space".
+-- A bag's family (GetContainerNumFreeSlots' second answer) is 0 for an
+-- ordinary bag.
+function StzxUI.IsGeneralBag(bag)
+	local keyring = Enum and Enum.BagIndex and Enum.BagIndex.Keyring
+	if keyring and bag == keyring then return false end
+	local _, family = C_Container.GetContainerNumFreeSlots(bag)
+	family = StzxUI.Plain(family)
+	return family == nil or family == 0
+end
+
+function StzxUI.FreeBagSlots()
+	if C_Container.CalculateTotalNumberOfFreeBagSlots then
+		local free = StzxUI.Plain(C_Container.CalculateTotalNumberOfFreeBagSlots())
+		if free then return free end
+	end
+	local free = 0
+	for bag = 0, NUM_BAG_SLOTS or 4 do
+		if StzxUI.IsGeneralBag(bag) then
+			free = free + (StzxUI.Plain((C_Container.GetContainerNumFreeSlots(bag))) or 0)
+		end
+	end
+	return free
+end
+
 -- Fill any missing keys in `target` from `defaults` (nested tables too),
 -- without touching values the player already saved.
 local function ApplyDefaults(target, defaults)

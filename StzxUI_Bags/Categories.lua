@@ -10,7 +10,7 @@
 --   Consumables    potions, food, scrolls, bandages ...
 --   Trade goods    trade goods, reagents and gems
 --   Recipes        recipes and patterns
---   Bags           bags and quivers
+--   Bags & ammo    bags, quivers, arrows and bullets
 --   Keys           keys
 --   Other          everything else (hearthstone, toys, pets ...)
 --
@@ -33,7 +33,7 @@ ns.SECTIONS = {
 	{ key = "CONSUMABLE", label = "Consumables" },
 	{ key = "TRADE", label = "Trade goods" },
 	{ key = "RECIPE", label = "Recipes" },
-	{ key = "BAGS", label = "Bags" },
+	{ key = "BAGS", label = "Bags & ammo" },
 	{ key = "KEYS", label = "Keys" },
 	{ key = "OTHER", label = "Other" },
 	{ key = "JUNK", label = "Junk" },

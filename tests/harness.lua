@@ -5378,6 +5378,7 @@ end)()
 		},
 	}
 	newOnes["1:4"] = true
+	BagFamilies = {} -- global: the harness is at Lua's limit of locals
 	StartGame(nil, function()
 		ContainerFrameCombinedBags = CreateFrame("Frame", "ContainerFrameCombinedBags", UIParent)
 		NUM_CONTAINER_FRAMES = 2
@@ -5403,6 +5404,19 @@ end)()
 		C_Container.SortBags = function() sorted = sorted + 1 end
 		C_Container.UseContainerItem = function(bag, slot) table.insert(sold, bag .. ":" .. slot) end
 		C_Container.GetContainerNumSlots = function(bag) return containers[bag] and #containers[bag] or 0 end
+		C_Container.GetContainerNumFreeSlots = function(bag)
+			local n = 0
+			for _, i in ipairs(containers[bag] or {}) do if not i then n = n + 1 end end
+			return n, BagFamilies[bag] or 0
+		end
+		C_Container.CalculateTotalNumberOfFreeBagSlots = function() -- like the game: ordinary bags only
+			local n = 0
+			for bag = 0, 4 do
+				local free, family = C_Container.GetContainerNumFreeSlots(bag)
+				if family == 0 then n = n + free end
+			end
+			return n
+		end
 		C_Item.GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, classes[id], 0 end
 		C_NewItems = { IsNewItem = function(bag, slot) return newOnes[bag .. ":" .. slot] or false end,
 			ClearAll = function() newOnes = {} cleared = cleared + 1 end }
@@ -5454,6 +5468,15 @@ end)()
 	check(axe.template == "ContainerFrameItemButtonTemplate", "...Blizzard's own template (clicks, use, drag, tooltips)")
 	check(W.free.text == "2 free" and StzxUIBagItem2_4.shown and not StzxUIBagItem3_5.shown,
 		"empty slots: one to drop items on, and the count")
+	BagFamilies[1] = 1 -- bag 1 is a quiver now
+	ToggleAllBags() ToggleAllBags() -- close and open: read again
+	check(W.free.text == "1 free" and Heading("Empty %(1%)  %+ 1 in quiver / special bags"),
+		"a quiver's free slot isn't bag space (counted like Blizzard's backpack button), but is mentioned")
+	local InfoMod = StzxUI:GetModule("Info")
+	check(InfoMod.BagSpace() == 1 and InfoMod.BagText():find("Bags .-1"),
+		"...and the info bar's Bags readout agrees")
+	BagFamilies[1] = nil
+	ToggleAllBags() ToggleAllBags()
 
 	-- Search.
 	W.search:SetText("cloth")

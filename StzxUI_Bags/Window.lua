@@ -38,6 +38,7 @@ local HAS_ICON = { NEW = "new", GEAR = "gear", QUEST = "quest", CONSUMABLE = "co
 	RECIPE = "recipe", BAGS = "bags", KEYS = "keys", JUNK = "junk" }
 local items = {}     -- what's in the bags now: list of item tables (see ns.ReadSlot)
 local layoutPending = false
+local KEYRING = Enum and Enum.BagIndex and Enum.BagIndex.Keyring -- its free slots aren't bag space
 
 ---------------------------------------------------------------------------
 -- What's in the bags
@@ -213,10 +214,20 @@ function ns.Layout()
 	window.sellJunk:Hide()
 	for _, section in ipairs(ns.SECTIONS) do
 		if section.key == "EMPTY" then
-			-- One free slot to drop items on, and how many there are.
-			if #empties > 0 and query == "" then
-				Title(("%s (%d)"):format(section.label, #empties), section.key)
-				Place({ { bag = empties[1].bag, slot = empties[1].slot } })
+			-- One free slot to drop items on, and how many there are. Only
+			-- ordinary bags count as space (as on Blizzard's backpack
+			-- button); free slots in a quiver, ammo pouch or the keyring
+			-- are mentioned on the side.
+			local general, special = {}, 0
+			for _, e in ipairs(empties) do
+				if StzxUI.IsGeneralBag(e.bag) then general[#general + 1] = e
+				elseif e.bag ~= KEYRING then special = special + 1 end
+			end
+			if (#general > 0 or special > 0) and query == "" then
+				local text = ("%s (%d)"):format(section.label, #general)
+				if special > 0 then text = text .. ("  + %d in quiver / special bags"):format(special) end
+				Title(text, section.key)
+				if #general > 0 then Place({ { bag = general[1].bag, slot = general[1].slot } }) end
 			end
 		else
 			local list = bySection[section.key]
@@ -237,7 +248,7 @@ function ns.Layout()
 	local width = PAD * 2 + columns * (size + GAP) - GAP
 	window.content:SetSize(width, -y)
 	window:SetSize(math.max(width, 300), TOP + (-y) + BOTTOM)
-	window.free:SetText(("%d free"):format(#empties))
+	window.free:SetText(("%d free"):format(StzxUI.FreeBagSlots()))
 end
 
 -- Read every slot again, repaint, lay out.
