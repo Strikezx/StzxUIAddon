@@ -1987,13 +1987,12 @@ do -- Click-casting: a spell per click, on every party and raid button (secure a
 	inCombat = false
 	Fire("PLAYER_REGEN_ENABLED")
 	check(PH[2]:GetAttribute("type3") == "spell" and PH[2]:GetAttribute("spell3") == "Power Word: Shield", "...and applies after it")
-	log.settings.STZXUI_GROUPCLICK_ALT5:SetValue("Flash Heal")
-	log.settings.STZXUI_GROUPCLICK_CTRL3:SetValue("Power Word: Shield")
-	check(PH[2]:GetAttribute("alt-type5") == "spell" and PH[2]:GetAttribute("alt-spell5") == "Flash Heal"
-		and RH[3]:GetAttribute("ctrl-spell3") == "Power Word: Shield" and PH[2]:GetAttribute("type5") == nil,
-		"Shift/Ctrl/Alt with middle click and mouse buttons 4 and 5 too")
-	log.settings.STZXUI_GROUPCLICK_ALT5:SetValue("")
-	log.settings.STZXUI_GROUPCLICK_CTRL3:SetValue("")
+	log.settings.STZXUI_GROUPCLICK_SHIFT5:SetValue("Flash Heal")
+	check(PH[2]:GetAttribute("shift-type5") == "spell" and PH[2]:GetAttribute("shift-spell5") == "Flash Heal"
+		and PH[2]:GetAttribute("type5") == nil and not log.settings.STZXUI_GROUPCLICK_ALT5
+		and not log.settings.STZXUI_GROUPCLICK_CTRL4,
+		"Shift with middle click and mouse buttons 4 and 5; Ctrl and Alt left free there")
+	log.settings.STZXUI_GROUPCLICK_SHIFT5:SetValue("")
 	log.settings.STZXUI_GROUPCLICK_SHIFT1:SetValue("")
 	log.settings.STZXUI_GROUPCLICK_MIDDLE:SetValue("")
 	check(PH[2]:GetAttribute("shift-type1") == nil and PH[2]:GetAttribute("type3") == nil, "...and set back to nothing")

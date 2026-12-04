@@ -49,6 +49,8 @@ local RAID_DEFAULTS = {
 -- Click-casting: which spell a mouse button (with a modifier) casts on the
 -- member you click. Plain left-click still targets, plain right-click opens
 -- the menu. Each slot holds a spell name ("" for nothing).
+-- Ctrl and Alt with middle click and mouse buttons 4/5 are left free for
+-- your own key bindings; only Shift is offered there.
 local CLICK_SLOTS = {
 	{ key = "shift1", label = "Shift + left-click", prefix = "shift-", button = 1 },
 	{ key = "ctrl1", label = "Ctrl + left-click", prefix = "ctrl-", button = 1 },
@@ -58,16 +60,10 @@ local CLICK_SLOTS = {
 	{ key = "alt2", label = "Alt + right-click", prefix = "alt-", button = 2 },
 	{ key = "middle", label = "Middle click", prefix = "", button = 3 },
 	{ key = "shift3", label = "Shift + middle click", prefix = "shift-", button = 3 },
-	{ key = "ctrl3", label = "Ctrl + middle click", prefix = "ctrl-", button = 3 },
-	{ key = "alt3", label = "Alt + middle click", prefix = "alt-", button = 3 },
 	{ key = "button4", label = "Mouse button 4", prefix = "", button = 4 },
 	{ key = "shift4", label = "Shift + mouse button 4", prefix = "shift-", button = 4 },
-	{ key = "ctrl4", label = "Ctrl + mouse button 4", prefix = "ctrl-", button = 4 },
-	{ key = "alt4", label = "Alt + mouse button 4", prefix = "alt-", button = 4 },
 	{ key = "button5", label = "Mouse button 5", prefix = "", button = 5 },
 	{ key = "shift5", label = "Shift + mouse button 5", prefix = "shift-", button = 5 },
-	{ key = "ctrl5", label = "Ctrl + mouse button 5", prefix = "ctrl-", button = 5 },
-	{ key = "alt5", label = "Alt + mouse button 5", prefix = "alt-", button = 5 },
 }
 local CLICK_DEFAULTS = {}
 for _, slot in ipairs(CLICK_SLOTS) do CLICK_DEFAULTS[slot.key] = "" end
