@@ -31,7 +31,7 @@ read_globals = {
 	"ContainerFrameCombinedBags", "NUM_CONTAINER_FRAMES", "IsBagOpen", "CloseAllBags", "ToggleAllBags",
 	"NUM_TOTAL_EQUIPPED_BAG_SLOTS", "NUM_BAG_SLOTS", "C_NewItems", "SetItemButtonTexture", "SetItemButtonCount",
 	"SetItemButtonDesaturated", "SetItemButtonQuality", "MerchantFrame",
-	-- Healing (HealPrediction.lua, Group.lua hover casting)
+	-- Healing (HealPrediction.lua)
 	"UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "SecureHandlerWrapScript",
 	-- Flight timer (FlightTimer.lua)
 	"TakeTaxiNode", "TaxiNodeName", "TaxiNodeGetType", "NumTaxiNodes", "GetNumRoutes", "TaxiGetNodeSlot",

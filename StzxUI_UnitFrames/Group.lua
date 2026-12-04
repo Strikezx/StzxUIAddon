@@ -23,9 +23,8 @@
 --     slot: an edge round the cell, tinted by the game in the debuff's type
 --     colour, shown only while the member has a debuff you can remove.
 --   * Incoming heals and shields: HealPrediction.lua.
---   * Healing clicks: click-casting (mouse buttons with Shift / Ctrl / Alt)
---     and hover casting (keys, while the mouse is over a member), both set
---     as secure attributes on the buttons; see the Click-casting section.
+--   * Healing clicks: click-casting (mouse buttons with Shift / Ctrl / Alt),
+--     set as secure attributes on the buttons; see the Click-casting section.
 
 local _, ns = ...
 local StzxUI = _G.StzxUI
@@ -456,64 +455,8 @@ function ns.ClickCastAttributes()
 	return list
 end
 
--- Hover casting (keys chosen on the Party & Raid page). Each key slot is a
--- made-up mouse button, "hoverA" / "hoverB": the spell attributes are e.g.
--- type-hoverA = "spell", shift-spell-hoverA = "Rejuvenation" (Blizzard's
--- secure buttons turn button "hoverA" into the suffix "-hoverA"). The keys to
--- bind while the mouse is over a member go in stzx-hk1..8 (key, e.g.
--- "SHIFT-1") and stzx-hb1..8 (which made-up button it clicks). Only keys
--- with a spell are bound, so an unused Shift+1 keeps its normal job.
-local HOVER_BINDS = 8
-function ns.HoverCastAttributes()
-	local list, n = {}, 0
-	local db = ns.hoverCastDB or {}
-	for _, slot in ipairs(ns.HOVER_SLOTS or {}) do
-		local key = db["key" .. slot]
-		local suffix = "-hover" .. slot
-		for _, m in ipairs(ns.HOVER_MODIFIERS or {}) do
-			local spell = db[m.key .. slot]
-			local set = key and key ~= "" and spell and spell ~= ""
-			list[#list + 1] = { m.prefix .. "type" .. suffix, set and "spell" or nil }
-			list[#list + 1] = { m.prefix .. "spell" .. suffix, set and spell or nil }
-			if set and n < HOVER_BINDS then
-				n = n + 1
-				list[#list + 1] = { "stzx-hk" .. n, m.binding .. key }
-				list[#list + 1] = { "stzx-hb" .. n, "hover" .. slot }
-			end
-		end
-	end
-	for i = n + 1, HOVER_BINDS do -- clear what's no longer used
-		list[#list + 1] = { "stzx-hk" .. i, nil }
-		list[#list + 1] = { "stzx-hb" .. i, nil }
-	end
-	return list
-end
-
--- Secure code run as the mouse enters / leaves a member: bind the hover keys
--- to click this button with its made-up button, then unbind. Runs in fights
--- (restricted code); also unbinds if the button hides under the mouse.
-local HOVER_ENTER = [[
-	self:ClearBindings()
-	for i = 1, 8 do
-		local key = self:GetAttribute("stzx-hk" .. i)
-		if key then self:SetBindingClick(true, key, self, self:GetAttribute("stzx-hb" .. i)) end
-	end
-]]
-local HOVER_LEAVE = [[ self:ClearBindings() ]]
-local hoverOwner
-local function WrapHover(button)
-	if button.stzxHoverWrapped or not SecureHandlerWrapScript then return end
-	hoverOwner = hoverOwner or CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
-	SecureHandlerWrapScript(button, "OnEnter", hoverOwner, HOVER_ENTER)
-	SecureHandlerWrapScript(button, "OnLeave", hoverOwner, HOVER_LEAVE)
-	SecureHandlerWrapScript(button, "OnHide", hoverOwner, HOVER_LEAVE)
-	button.stzxHoverWrapped = true
-end
-
 local function ApplyClickCast(button)
 	for _, pair in ipairs(ns.ClickCastAttributes()) do button:SetAttribute(pair[1], pair[2]) end
-	for _, pair in ipairs(ns.HoverCastAttributes()) do button:SetAttribute(pair[1], pair[2]) end
-	WrapHover(button) -- once per button, out of combat (ApplyLayout waits for the fight to end)
 	-- Buttons 3-5 need registering for clicks too.
 	button:RegisterForClicks("AnyUp")
 end
@@ -523,9 +466,6 @@ local function ConfigCode(s)
 	local code = ("self:SetWidth(%d) self:SetHeight(%d) self:SetAttribute('*type1', 'target') "
 		.. "self:SetAttribute('*type2', 'togglemenu')"):format(s.width, s.height)
 	for _, pair in ipairs(ns.ClickCastAttributes()) do
-		if pair[2] then code = code .. (" self:SetAttribute(%q, %q)"):format(pair[1], pair[2]) end
-	end
-	for _, pair in ipairs(ns.HoverCastAttributes()) do
 		if pair[2] then code = code .. (" self:SetAttribute(%q, %q)"):format(pair[1], pair[2]) end
 	end
 	return code

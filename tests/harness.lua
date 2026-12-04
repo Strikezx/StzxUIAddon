@@ -5283,7 +5283,7 @@ end)()
 end)()
 
 ---------------------------------------------------------------------------
--- 50. Healing on the party and raid frames: incoming heals, dispel glow, hover casting
+-- 50. Healing on the party and raid frames: incoming heals, dispel glow
 ---------------------------------------------------------------------------
 ;(function()
 	FakeAuras.made = {}
@@ -5344,30 +5344,10 @@ end)()
 	log.settings.STZXUI_GROUPPARTY_DISPELBORDER:SetValue(true)
 	check(liala.auraRow.enabled and slot.enabled, "...and back")
 
-	-- Hover casting.
-	check(wraps[liala] and wraps[liala].OnEnter and wraps[liala].OnEnter.body:find("SetBindingClick", 1, true)
-		and wraps[liala].OnLeave.body:find("ClearBindings", 1, true) and wraps[liala].OnHide,
-		"hover casting: secure code binds keys as the mouse enters a member and unbinds as it leaves")
-	log.settings.STZXUI_GROUPHOVER_KEYA:SetValue("1")
-	log.settings.STZXUI_GROUPHOVER_A:SetValue("Rejuvenation")
-	log.settings.STZXUI_GROUPHOVER_SHIFTA:SetValue("Remove Curse")
-	local at = liala.attributes
-	check(at["type-hoverA"] == "spell" and at["spell-hoverA"] == "Rejuvenation"
-		and at["shift-type-hoverA"] == "spell" and at["shift-spell-hoverA"] == "Remove Curse",
-		"key 1 casts Rejuvenation, Shift+1 Remove Curse (made-up button hoverA)")
-	check(at["stzx-hk1"] == "1" and at["stzx-hb1"] == "hoverA" and at["stzx-hk2"] == "SHIFT-1" and at["stzx-hb2"] == "hoverA"
-		and at["stzx-hk3"] == nil and at["ctrl-type-hoverA"] == nil,
-		"...only keys with a spell get bound (Ctrl+1 keeps its usual job)")
-	check(PH:GetAttribute("initialConfigFunction"):find('"spell-hoverA", "Rejuvenation"', 1, true),
-		"...buttons made later get the same setup")
-	log.settings.STZXUI_GROUPHOVER_KEYA:SetValue("")
-	check(at["stzx-hk1"] == nil and at["type-hoverA"] == nil, "no key picked: nothing bound")
-	inCombat = true
-	log.settings.STZXUI_GROUPHOVER_KEYA:SetValue("E")
-	check(at["stzx-hk1"] == nil, "changing it in a fight waits")
-	inCombat = false
-	Fire("PLAYER_REGEN_ENABLED")
-	check(at["stzx-hk1"] == "E" and at["spell-hoverA"] == "Rejuvenation", "...and applies after (key E)")
+	-- Hover casting was taken out (Blizzard's Mouseover Cast covers it).
+	check(not (wraps[liala] and wraps[liala].OnEnter) and liala.attributes["stzx-hk1"] == nil
+		and not log.settings.STZXUI_GROUPHOVER_KEYA,
+		"no hover casting: no key bindings on the frames, no settings for it")
 
 	group.kind, group.units = nil, {}
 	units.party1, unitState.party1 = nil, nil

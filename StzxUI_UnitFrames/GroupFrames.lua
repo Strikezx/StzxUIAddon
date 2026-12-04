@@ -69,41 +69,15 @@ local CLICK_DEFAULTS = {}
 for _, slot in ipairs(CLICK_SLOTS) do CLICK_DEFAULTS[slot.key] = "" end
 ns.CLICK_SLOTS = CLICK_SLOTS
 
--- Hover casting: two keys of your choice. While the mouse is over a party or
--- raid member, the key (plain, or with Shift, Ctrl or Alt) casts the spell
--- picked for it on them; away from the frames the key does its usual job.
--- (Forever can't use [@mouseover] macros, so this is done with secure key
--- bindings that StzxUI's frames switch on as the mouse enters them.)
-local HOVER_KEYS = {
-	{ "", "None" },
-	{ "1", "1" }, { "2", "2" }, { "3", "3" }, { "4", "4" }, { "5", "5" }, { "6", "6" },
-	{ "Q", "Q" }, { "E", "E" }, { "R", "R" }, { "F", "F" }, { "G", "G" },
-	{ "Z", "Z" }, { "X", "X" }, { "C", "C" }, { "V", "V" },
-}
-local HOVER_SLOTS = { "A", "B" }
-local HOVER_MODIFIERS = {
-	{ key = "", label = "", prefix = "", binding = "" },
-	{ key = "shift", label = "Shift + ", prefix = "shift-", binding = "SHIFT-" },
-	{ key = "ctrl", label = "Ctrl + ", prefix = "ctrl-", binding = "CTRL-" },
-	{ key = "alt", label = "Alt + ", prefix = "alt-", binding = "ALT-" },
-}
-local HOVER_DEFAULTS = {}
-for _, slot in ipairs(HOVER_SLOTS) do
-	HOVER_DEFAULTS["key" .. slot] = ""
-	for _, m in ipairs(HOVER_MODIFIERS) do HOVER_DEFAULTS[m.key .. slot] = "" end
-end
-ns.HOVER_SLOTS, ns.HOVER_MODIFIERS = HOVER_SLOTS, HOVER_MODIFIERS
-
 local GroupFrames = StzxUI:NewModule("GroupFrames", ADDON_NAME, {
 	hideBlizzard = true,
 	party = PARTY_DEFAULTS,
 	raid = RAID_DEFAULTS,
 	clickCast = CLICK_DEFAULTS,
-	hoverCast = HOVER_DEFAULTS,
 }, {
 	title = "Party & Raid",
 	description = "StzxUI's party and raid frames: health, incoming heals, debuffs and dispel glow, range fading, "
-		.. "click to target, click-casting and hover casting.",
+		.. "click to target and click-casting.",
 })
 
 local HEALTH_TEXTS = {
@@ -220,27 +194,14 @@ function GroupFrames:OnInitialize()
 	local click = { name = "GroupClick", db = self.db.clickCast, defaults = CLICK_DEFAULTS }
 	StzxUI:AddHeader(page, "Click-casting",
 		"Pick a spell for a click and it's cast on the party or raid member you click, in fights too. "
-		.. "Plain left-click still targets and plain right-click opens the menu. Spells come from your spellbook.")
+		.. "Plain left-click still targets and plain right-click opens the menu. Spells come from your spellbook. "
+		.. "To cast with your action bar keys on whoever is under the mouse, see Blizzard's Options > Combat "
+		.. "(Mouseover Cast).")
 	for _, slot in ipairs(CLICK_SLOTS) do
 		StzxUI:AddDropdown(page, click, slot.key, slot.label, nil, SpellChoices(self.db.clickCast, slot.key),
 			function() ns.RefreshClickCast() end)
 	end
 
-	ns.hoverCastDB = self.db.hoverCast
-	local hover = { name = "GroupHover", db = self.db.hoverCast, defaults = HOVER_DEFAULTS }
-	StzxUI:AddHeader(page, "Hover casting",
-		"Pick a key, then a spell for it. With the mouse over a party or raid member, pressing the key casts "
-		.. "the spell on them, in fights too. Hold Shift, Ctrl or Alt with the key for its other spells. "
-		.. "Away from the frames the key does its usual job. Handy for dispels: pick Remove Curse, Cure Poison "
-		.. "and the like here or under click-casting.")
-	for _, slot in ipairs(HOVER_SLOTS) do
-		StzxUI:AddDropdown(page, hover, "key" .. slot, "Hover key " .. slot, nil, HOVER_KEYS,
-			function() ns.RefreshClickCast() end)
-		for _, m in ipairs(HOVER_MODIFIERS) do
-			StzxUI:AddDropdown(page, hover, m.key .. slot, "  " .. m.label .. "key " .. slot, nil,
-				SpellChoices(self.db.hoverCast, m.key .. slot), function() ns.RefreshClickCast() end)
-		end
-	end
 end
 
 ---------------------------------------------------------------------------
