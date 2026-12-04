@@ -1,8 +1,9 @@
 -- StzxUI Welcome: the branded splash screen
 --
--- The StzxUI welcome art (the hex lockup, the /stzx command cards) across the
--- screen: at login if you like, any time with /stzx splash. A click anywhere,
--- a right-click, or Esc closes it — it's only ever a greeting, never a wall.
+-- The StzxUI welcome art (the hex lockup, the two command cards) in a small
+-- window over the screen: at login if you like, any time with /stzx splash.
+-- A click anywhere, a right-click, or Esc closes it — it's only ever a
+-- greeting, never a wall.
 --
 -- The art itself lives in the core's Media folder (StzxUI/Media/) so other
 -- parts of StzxUI can use the same files (the options window, a minimap
@@ -13,7 +14,7 @@ local StzxUI = _G.StzxUI
 
 local Welcome = StzxUI:NewModule("Welcome", ADDON_NAME, {
 	showOnLogin = true,
-	size = 50,   -- % of the biggest 2:1 box the screen allows
+	size = 50,   -- % of the biggest splash-window box the screen allows
 	dim = 0.6,   -- how dark the screen behind it goes (0 = not at all)
 }, {
 	title = "Welcome",
@@ -26,26 +27,35 @@ local ART = "Interface\\AddOns\\StzxUI\\Media\\welcome-2048.png"
 
 local splash
 
--- The art is 2:1 (twice as wide as tall). Take the biggest 2:1 box the
--- screen allows, whichever way it's shaped, then the "Size" setting's share
--- of it. The three cards along the art's bottom are real buttons (built in
--- Build); Layout resizes them with the art, and the art file has the space
--- left empty for them.
+-- The art file is 2048x1024 (power of two, as the game likes) but the splash
+-- only shows a WINDOW of it: Scott's grid trim — the 120 px HUD grid pulled in
+-- 4 cells left and right and 1 down from the top: x 480..1568, y 120..1024,
+-- a 1088x904 window. Same on-screen scale as before, so the hex and the cards
+-- stay the size they were; the dead margin is what went. The art's chrome
+-- (stripes, corner ticks, hex) is laid out around exactly that rect in the
+-- brand kit, so the crop lands on the frame.
+local WIN = { l = 480 / 2048, r = 1568 / 2048, t = 120 / 1024, b = 1 }
+
+-- The "Size" setting's share of the biggest 2:1 box the screen allows is the
+-- size the WHOLE sheet would draw at (same as it always was); the window is
+-- 1088/2048 of that wide. The two cards ride the empty band at the window's
+-- bottom; Layout resizes them with the art, and the art leaves room for them.
 local function Layout()
 	if not splash then return end
-	local w = UIParent:GetWidth()
-	local maxW = UIParent:GetHeight() * 2
-	if w > maxW then w = maxW end
-	w = w * (Welcome.db.size or 50) / 100
-	splash.art:SetSize(w, w / 2)
+	local sheet = math.min(UIParent:GetWidth(), UIParent:GetHeight() * 2)
+	sheet = sheet * (Welcome.db.size or 50) / 100
+	local w = sheet * (WIN.r - WIN.l)  -- sheet * 1088/2048
+	local h = w * 904 / 1088
+	splash.art:SetSize(w, h)
 	splash.dim:SetColorTexture(0, 0, 0, Welcome.db.dim or 0.6)
-	-- Cards: three across the art's bottom band, sized with the art.
-	local cardW = math.max(130, math.floor(w * 0.15 + 0.5))
-	local cardH = math.max(40, math.floor(w * 0.045 + 0.5))
-	local gap = math.max(16, math.floor(w * 0.03 + 0.5))
-	splash.cards:SetSize(cardW * 3 + gap * 2, cardH)
+	-- Cards: two across the window's bottom band, sized with the sheet (so
+	-- they kept the size they were before the trim).
+	local cardW = math.max(130, math.floor(sheet * 0.15 + 0.5))
+	local cardH = math.max(40, math.floor(sheet * 0.045 + 0.5))
+	local gap = math.max(16, math.floor(sheet * 0.03 + 0.5))
+	splash.cards:SetSize(cardW * 2 + gap, cardH)
 	splash.cards:ClearAllPoints()
-	splash.cards:SetPoint("BOTTOM", splash.art, "BOTTOM", 0, math.floor(w / 2 * 0.06 + 0.5))
+	splash.cards:SetPoint("BOTTOM", splash.art, "BOTTOM", 0, math.floor(h * 0.08 + 0.5))
 	for _, card in ipairs(splash.cardList) do
 		card:SetSize(cardW, cardH)
 		card.spacer:SetWidth(gap)
@@ -65,14 +75,16 @@ local function Build()
 
 	f.art = f:CreateTexture(nil, "ARTWORK")
 	f.art:SetTexture(ART)
+	f.art:SetTexCoord(WIN.l, WIN.r, WIN.t, WIN.b) -- show the grid window, not the whole sheet
 	f.art:SetPoint("CENTER", f, "CENTER")
 
-	-- The three cards along the bottom: real buttons over the empty band
+	-- The two cards along the bottom: real buttons over the empty band
 	-- the art leaves for them. Same look as the art's lettering (tracked
 	-- caps, command in the accent), HUD chamfer-style: a dark plate with an
 	-- accent line along its top edge. They sit above the root button, so a
 	-- click on a card runs it and does NOT close the splash the way a click
-	-- anywhere else does.
+	-- anywhere else does. (/stzx skins stays off the splash: settings and
+	-- move mode are the two people actually reach for.)
 	local A = StzxUI.ACCENT
 	f.cards = CreateFrame("Frame", nil, f)
 	f.cards:SetSize(1, 1)
@@ -128,10 +140,8 @@ local function Build()
 	end
 	local first = Card(nil, "/stzx", "SETTINGS", "Open StzxUI's options.",
 		RunThenClose(function() StzxUI:OpenSettings() end))
-	local second = Card(first, "/stzx move", "LAYOUT", "Unlock StzxUI frames so you can drag them.",
+	Card(first, "/stzx move", "LAYOUT", "Unlock StzxUI frames so you can drag them.",
 		RunThenClose(function() StzxUI:ToggleMoveMode() end))
-	Card(second, "/stzx skins", "BLIZZARD UI", "Skin any Blizzard windows not skinned yet.",
-		RunThenClose(function() SlashCmdList.STZXUI("skins") end))
 
 	f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	f.hint:SetPoint("TOP", f.art, "BOTTOM", 0, -10)

@@ -4784,11 +4784,22 @@ end)()
 	check(f and f.art.texture == "Interface\\AddOns\\StzxUI\\Media\\welcome-2048.png",
 		"...showing the brand art (with .png written out, as the game needs for PNG files)")
 	check(f and f.dim.colour[4] == 0.6, "...over a lightly dimmed screen")
-	check(f and f.art.w == f.art.h * 2, "...the 2:1 art keeps its shape")
+	-- The window keeps the sheet's on-screen scale (the Size setting is a
+	-- share of the biggest 2:1 box, unchanged); it just shows 1088/2048 of
+	-- that box wide, so the hex and cards stay the size they were and only
+	-- the dead margin went.
 	local fullW = math.min(UIParent:GetWidth(), UIParent:GetHeight() * 2)
-	check(f and math.abs(f.art.w - fullW / 2) < 0.01, "...at half the size the screen could fit, by default")
+	local frac = 1088 / 2048
+	check(f and math.abs(f.art.w - fullW / 2 * frac) < 0.01,
+		"...half the box the screen could fit, cropped to the window, by default")
+	check(f and math.abs(f.art.h - f.art.w * 904 / 1088) < 0.01,
+		"...the splash window keeps its 1088x904 shape")
+	check(f and f.art.texCoord and f.art.texCoord[1] == 480 / 2048
+		and f.art.texCoord[2] == 1568 / 2048 and f.art.texCoord[3] == 120 / 1024
+		and f.art.texCoord[4] == 1,
+		"...cropped to the grid window (4 in each side, 1 down from the top)")
 	log.settings.STZXUI_WELCOME_SIZE:SetValue(80)
-	check(math.abs(f.art.w - fullW * 0.8) < 0.01, "...the Size slider resizes it straight away")
+	check(math.abs(f.art.w - fullW * 0.8 * frac) < 0.01, "...the Size slider resizes it straight away")
 	log.settings.STZXUI_WELCOME_DIM:SetValue(0)
 	check(f.dim.colour[4] == 0, "...and dimming can be turned off")
 	log.settings.STZXUI_WELCOME_SIZE:SetValue(50)
@@ -4810,12 +4821,14 @@ end)()
 	check(_G.StzxUIWelcome == nil, "...login splash has its own switch")
 	SlashCmdList.STZXUI("splash")
 	check(_G.StzxUIWelcome:IsShown(), ".../stzx splash still works with login off")
-	-- The three cards are real buttons: each closes the splash and does
-	-- its job (settings / move mode / skins), instead of being dead art.
+	-- The two cards are real buttons: each closes the splash and does
+	-- its job (settings / move mode), instead of being dead art. The
+	-- /stzx skins card came off — settings and layout are the two
+	-- people actually reach for on the splash.
 	f = _G.StzxUIWelcome
-	check(#f.cardList == 3 and f.cardList[1].top.text == "/stzx"
-		and f.cardList[2].top.text == "/stzx move" and f.cardList[3].top.text == "/stzx skins",
-		"...the three command cards are buttons on the splash")
+	check(#f.cardList == 2 and f.cardList[1].top.text == "/stzx"
+		and f.cardList[2].top.text == "/stzx move",
+		"...the two command cards are buttons on the splash")
 	f.cardList[1]:Click("LeftButton")
 	check(not f:IsShown() and _G.StzxUIOptions and _G.StzxUIOptions:IsShown(),
 		"...the settings card closes the splash and opens StzxUI's options")
@@ -4824,9 +4837,6 @@ end)()
 	f.cardList[2]:Click("LeftButton")
 	check(not f:IsShown() and StzxUI.moveMode, "...the layout card enters move mode")
 	StzxUI:ExitMoveMode()
-	SlashCmdList.STZXUI("splash") -- again
-	f.cardList[3]:Click("LeftButton")
-	check(not f:IsShown(), "...the Blizzard-UI card runs /stzx skins (and closes)")
 end)()
 
 ;(function() -- Threat: the box on the target frame, the fight check, /stzx threat

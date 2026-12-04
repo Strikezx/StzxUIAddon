@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- Welcome splash: much smaller. The splash now shows a window of the art instead of the whole sheet - Scott's grid pulled in 4 cells each side and 1 down from the top (1088x904 of the 2048x1024, edges landing on the art's own grid lines): about a third of the screen area it used to take. The /stzx skins card came off the bottom (it's still `/stzx skins`, and on the options page); Settings and Layout stay.
 - Starter layouts: Strikezx's StzxUI profile and Edit Mode layout updated again (Dec 3: includes bags, marker wheel and click-casting settings).
 - Starter layouts: Strikezx's StzxUI profile and Edit Mode layout updated (Profiles page). The Edit Mode layout pins the main action bars to the bottom of the screen and moves the buffs, quest tracker, tooltip, cast bar and Cooldown Manager; the StzxUI profile turns on the newer features (nameplate aura row, rare glow and alerts, layer readout, fishing easy cast and auto lure) and moves a few frames.
 - Social options: split into three headed parts, Duels, Etiquette (thanking players who buff you) and Mail.
