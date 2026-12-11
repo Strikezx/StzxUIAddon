@@ -203,12 +203,10 @@ local function AddHUDOptions(page, styleSetting)
 	local owner = { name = "UnitFramesHUD", db = UnitFrames.db.hud, defaults = HUD.DEFAULTS }
 	local function Relayout() HUD.Layout() end
 	StzxUI:AddHeader(page, "HUD",
-		"Bars and numbers around your character. Pick a HUD style under General to set it up.", "HUD")
+		"Bars and numbers around your character, as two frames: HUD: you and HUD: target. Move each in move mode. "
+		.. "Pick a HUD style under General to set it up.", "HUD")
 	StzxUI:Sub(page, styleSetting, function(value) return value ~= "CLASSIC" end)
 	StzxUI:AddDropdown(page, owner, "weight", "Weight", "Thickness of the arcs and bars.", HUD.WEIGHTS, Relayout)
-	StzxUI:AddSlider(page, owner, "spread", "Spread",
-		"Distance between the two sides. Ctrl + mouse wheel on the HUD in move mode does the same.",
-		60, 400, 5, function(value) return ("%d px"):format(value) end, Relayout)
 	StzxUI:AddSlider(page, owner, "height", "Height", "Arc and bracket height.",
 		120, 420, 10, function(value) return ("%d px"):format(value) end, Relayout)
 	StzxUI:AddSlider(page, owner, "gap", "Text gap", "Space between each bar and its numbers.",
@@ -220,11 +218,13 @@ local function AddHUDOptions(page, styleSetting)
 	StzxUI:AddCheckbox(page, owner, "healPrediction", "Incoming heals",
 		"A green stretch and +amount for heals on the way. Arcs hide it when the game keeps the amount secret.",
 		RefreshAll)
-	StzxUI:AddCheckbox(page, owner, "clickable", "Clickable",
-		"Click your name or numbers to target, right-click for the menu. Off: clicks go through to the world.",
+	StzxUI:AddCheckbox(page, owner, "statusIcons", "Status icons",
+		"Raid marker, group leader and PvP flag by the name; combat or resting by yours.", RefreshAll)
+	StzxUI:AddCheckbox(page, owner, "clickThrough", "Click-through",
+		"Clicks pass through to the world. Off: click to target, right-click for the unit menu, like Blizzard's frames.",
 		function() HUD.ApplyClicks() end)
 	local target = StzxUI:AddCheckbox(page, owner, "showTarget", "Target",
-		"Your target on the right, in reaction or class colour.", RefreshAll)
+		"Your target's frame, in reaction or class colour. Shows while you have a target.", Relayout)
 	StzxUI:Sub(page, target)
 	StzxUI:AddCheckbox(page, owner, "targetAuras", "Target auras",
 		"Your target's buffs and debuffs under its side, using the Target tab's aura settings.", RefreshAll)

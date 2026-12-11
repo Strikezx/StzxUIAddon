@@ -521,6 +521,9 @@ local function InstallClient()
 	STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 	function SetPortraitTexture(tex, unit) tex.portraitOf = unit end
 	function RegisterUnitWatch(frame) frame.unitWatch = true end
+	function UnregisterUnitWatch(frame) frame.unitWatch = false end
+	function UnitIsPVP(u) local d = unitState[u]; return d and d.pvp or false end
+	function UnitIsPVPFreeForAll() return false end
 	function GameTooltip_SetDefaultAnchor() end
 	local function Cast(u, wantChannel)
 		local c = casting[u]
@@ -4064,7 +4067,7 @@ for _, pill in ipairs(Pills()) do if pill.section == "HUD" then Script(pill, "On
 check(not RowFor("Weight"), "HUD tab with Classic frames: no HUD options, just the card saying how to get them")
 StzxUIDB.profiles.Default.modules.UnitFrames.hudStyle = "ARCS"
 StzxUI:RefreshOptionsWindow()
-check(RowFor("Weight") and RowFor("Spread") and not RowFor("Target auras") == false, "a HUD style picked: its options show")
+check(RowFor("Weight") and RowFor("Height") and not RowFor("Target auras") == false, "a HUD style picked: its options show")
 StzxUIDB.profiles.Default.modules.UnitFrames.hudStyle = "CLASSIC"
 
 -- Writes go through the same settings as Blizzard's panel.
@@ -5670,25 +5673,34 @@ end)()
 	units.target, unitState.target = nil, nil
 	Reload()
 	local UF = StzxUI:GetModule("UnitFrames")
-	check(StzxUIHUD and UF.frames.player == nil and UF.frames.target == nil, "Arcs: no player or target frame, the HUD instead")
+	check(StzxUIHUDPlayer and StzxUIHUDTarget and UF.frames.player == nil and UF.frames.target == nil, "Arcs: no player or target frame, the HUD instead")
 	check(UF.frames.focus and UF.frames.pet, "...focus and pet frames stay")
-	check(StzxUI.movers.HUD and StzxUI.movers.HUD.category == "Unit frames" and not StzxUI.movers.PlayerFrame,
-		"...the HUD is one movable piece under Unit frames")
+	check(StzxUI.movers.HUDPlayer and StzxUI.movers.HUDTarget and not StzxUI.movers.HUD and not StzxUI.movers.PlayerFrame,
+		"...two movable frames, HUD: you and HUD: target")
+	check(StzxUI.movers.HUDPlayer.label == "HUD: you" and StzxUI.movers.HUDTarget.label == "HUD: target"
+		and StzxUI.movers.HUDTarget.category == "Unit frames", "...named like that in move mode")
 	check(StzxUI.movers.PlayerCastBar and StzxUI.movers.TargetCastBar, "...the cast bars stay")
-	-- The HUD's parts, through the frames it made.
-	local root = StzxUIHUD
+	-- The HUD's parts, through the two frames it made.
+	local you, them = StzxUIHUDPlayer, StzxUIHUDTarget
 	local P, T, hp, mp, th
 	local v = { P = {}, T = {} }
-	for _, child in ipairs(root.childList or {}) do
+	local function BoxIn(frame)
+		for _, child in ipairs(frame.childList or {}) do
+			for _, r in ipairs(child.childList or {}) do
+				if r.kind == "FontString" and r.font and r.font.size >= 42 then return child end
+			end
+		end
+	end
+	for _, child in ipairs(you.childList or {}) do
 		if child.kind == "StatusBar" and child.file and child.file:find("left%-regular") then hp = child end
 		if child.kind == "StatusBar" and child.file and child.file:find("left%-line") then mp = child end
+	end
+	for _, child in ipairs(them.childList or {}) do
 		if child.kind == "StatusBar" and child.file and child.file:find("right%-regular") then th = child end
 	end
-	check(hp and mp and th, "Arcs: health, power and target arcs from StzxUI's own art")
-	-- Text blocks hang off the HUD; find them through the click buttons' boxes.
-	P = StzxUIHUDPlayerButton and StzxUIHUDPlayerButton.allPointsOf
-	T = StzxUIHUDTargetButton and StzxUIHUDTargetButton.allPointsOf
-	check(P and T, "click areas sit over the player's and target's numbers")
+	check(hp and mp and th, "Arcs: your health and power arcs in your frame, the target's arc in its own")
+	P, T = BoxIn(you), BoxIn(them)
+	check(P and T, "each frame holds its own numbers")
 	for _, region in ipairs(P.childList or {}) do
 		if region.kind == "FontString" and region.font and region.font.size == 42 then v.P.big = region end
 		if region.kind == "FontString" and region.font and region.font.size == 12 then v.P.name = region end
@@ -5708,12 +5720,45 @@ end)()
 	check(hp.value == 530 and hp.max == 700 and mp.value == 18200, "arcs filled from health and mana")
 	check(hp.colour[1] == 0.93, "a shaman's blue health beside mana blue goes white, so the two read apart")
 	check(not T.shown and not th.shown, "no target: the target side is hidden")
-	check(not StzxUIHUDPlayerButton.mouseEnabled and StzxUIHUDTargetButton.unitWatch,
-		"click-through by default; the target's click area shows only with a target")
-	check(StzxUIHUDPlayerButton.attributes["*type1"] == "target" and StzxUIHUDPlayerButton.attributes["*type2"] == "togglemenu",
-		"...when on: left-click targets, right-click opens the menu")
-	log.settings.STZXUI_UNITFRAMESHUD_CLICKABLE:SetValue(true)
-	check(StzxUIHUDPlayerButton.mouseEnabled and StzxUIHUDTargetButton.mouseEnabled, "Click the HUD: the click areas take clicks")
+
+	-- Like Blizzard's frames: secure unit buttons that take clicks, the target one unit-watched
+	for _, f in ipairs({ you, them }) do
+		check(f.attributes.unit and f.attributes["*type1"] == "target" and f.attributes["*type2"] == "togglemenu"
+			and f.mouseEnabled and f.scripts.OnEnter, "left-click targets, right-click menu, tooltip: " .. f.attributes.unit)
+	end
+	check(you.attributes.unit == "player" and them.attributes.unit == "target", "...one for you, one for your target")
+	check(them.unitWatch and not you.unitWatch, "the target frame shows only while you have a target")
+	check(you.w == 300 and you.h == 220 and them.w == 293 and them.h == 220,
+		"each frame is sized to its own arcs and numbers")
+	log.settings.STZXUI_UNITFRAMESHUD_CLICKTHROUGH:SetValue(true)
+	check(not you.mouseEnabled and not them.mouseEnabled, "Click-through: clicks go to the world")
+	log.settings.STZXUI_UNITFRAMESHUD_CLICKTHROUGH:SetValue(false)
+	check(you.mouseEnabled and them.mouseEnabled, "...and back")
+
+	-- Status icons: combat or resting by your name
+	extra.resting = true
+	Fire("PLAYER_UPDATE_RESTING")
+	local function Icons(box)
+		local list = {}
+		for _, child in ipairs(box.childList or {}) do
+			for _, r in ipairs(child.childList or {}) do
+				if r.kind == "Texture" and r.shown and r.texture then list[#list + 1] = r end
+			end
+		end
+		return list
+	end
+	local icons = Icons(P)
+	check(#icons == 1 and icons[1].texture:find("UI%-StateIcon") and icons[1].texCoord[1] == 0, "resting: the zzz by your name")
+	unitState.player.leader, unitState.player.marker = true, 8
+	Fire("RAID_TARGET_UPDATE")
+	icons = Icons(P)
+	check(#icons == 3 and icons[1].texture:find("RaidTargetingIcons") and icons[1].texCoord[1] == 0.75
+		and icons[2].texture:find("LeaderIcon"), "raid marker (skull) and the leader crown too")
+	log.settings.STZXUI_UNITFRAMESHUD_STATUSICONS:SetValue(false)
+	check(#Icons(P) == 0, "Status icons off: none")
+	log.settings.STZXUI_UNITFRAMESHUD_STATUSICONS:SetValue(true)
+	unitState.player.leader, unitState.player.marker, extra.resting = nil, nil, nil
+	Fire("RAID_TARGET_UPDATE")
 
 	-- Target: an elite hostile NPC that's after you
 	units.target = { name = "Murloc Raider", isPlayer = false }
@@ -5745,8 +5790,10 @@ end)()
 	unitState.player.incoming = nil
 
 	-- Live settings
-	log.settings.STZXUI_UNITFRAMESHUD_SPREAD:SetValue(200)
-	check(root.w == 2 * (200 + 2 * 55 + 14 + 230), "distance from the middle: the HUD widens")
+	local wide = you.w
+	log.settings.STZXUI_UNITFRAMESHUD_GAP:SetValue(30)
+	check(you.w == wide + 16 and StzxUI.movers.HUDPlayer.baseWidth == you.w, "text gap: your frame widens, its mover box too")
+	log.settings.STZXUI_UNITFRAMESHUD_GAP:SetValue(14)
 	log.settings.STZXUI_UNITFRAMESHUD_WEIGHT:SetValue("BOLD")
 	check(hp.file:find("hud%-arc%-left%-bold%.png$") and th.file:find("hud%-arc%-right%-bold%.png$"), "weight: bold arcs")
 	log.settings.STZXUI_UNITFRAMESHUD_SHOWPOWER:SetValue(false)
@@ -5758,8 +5805,9 @@ end)()
 	Fire("PLAYER_TARGET_CHANGED")
 	StzxUI:SetTestMode(true)
 	check(T.shown and v.T.name.text == "BURLY ROCKJAW TROGG  ·  12", "test frames: a sample target")
+	check(not them.unitWatch and them.shown, "...its frame shown without a target, so it can be placed")
 	StzxUI:SetTestMode(false)
-	check(not T.shown, "...gone again")
+	check(not T.shown and them.unitWatch, "...gone again, back to showing only with a target")
 
 	-- Combo points for a rogue
 	unitState.player.class = "ROGUE"
@@ -5768,7 +5816,7 @@ end)()
 	unitState.target = { hp = 50, hpMax = 100, reaction = 2, level = 5, attackable = true }
 	Fire("PLAYER_TARGET_CHANGED")
 	local combo
-	for _, child in ipairs(root.childList or {}) do if child.pips then combo = child end end
+	for _, child in ipairs(them.childList or {}) do if child.pips then combo = child end end
 	check(combo and combo.shown and combo.pips[3].value == 3, "combo points on the target side")
 	unitState.player.class = "SHAMAN"
 
@@ -5777,7 +5825,9 @@ end)()
 	saved.hudStyle = "BRACKETS"
 	Reload()
 	local bars = {}
-	for _, child in ipairs(StzxUIHUD.childList or {}) do if child.kind == "StatusBar" then bars[#bars + 1] = child end end
+	for _, f in ipairs({ StzxUIHUDPlayer, StzxUIHUDTarget }) do
+		for _, child in ipairs(f.childList or {}) do if child.kind == "StatusBar" then bars[#bars + 1] = child end end
+	end
 	check(#bars == 3 and bars[1].heal and bars[3].heal, "Brackets: three upright bars, with heal stretches")
 	unitState.player.incoming = SECRET
 	Fire("UNIT_HEAL_PREDICTION", "player")
@@ -5789,7 +5839,8 @@ end)()
 	units.targettarget, unitState.targettarget = units.player, unitState.player
 	unitState.target.classification = "elite"
 	Reload()
-	local TS = StzxUIHUDTargetButton.allPointsOf
+	local TS = StzxUIHUDTarget.childList[#StzxUIHUDTarget.childList] -- (found below by its text)
+	for _, child in ipairs(StzxUIHUDTarget.childList) do if child.childList and #child.childList > 6 then TS = child end end
 	local rowRight, level
 	for _, region in ipairs(TS.childList or {}) do
 		if region.kind == "FontString" and region.text == "YOU" then rowRight = region end
@@ -5815,7 +5866,8 @@ end)()
 	saved.hudStyle = "HAIRLINE"
 	units.target, unitState.target = nil, nil
 	Reload()
-	local box = StzxUIHUDPlayerButton and StzxUIHUDPlayerButton.allPointsOf
+	local box
+	for _, child in ipairs(StzxUIHUDPlayer.childList or {}) do if child.childList and #child.childList > 6 then box = child end end
 	local bars, big = {}, nil
 	for _, child in ipairs(box and box.childList or {}) do
 		if child.kind == "StatusBar" then bars[#bars + 1] = child end
@@ -5825,6 +5877,20 @@ end)()
 	check(big and big.text == "530", "Hairline: the big number")
 	log.settings.STZXUI_UNITFRAMESHUD_WEIGHT:SetValue("BOLD")
 	check(bars[1].h == 3 and bars[2].h == 2, "Hairline: bold is 3 px and 2 px")
+
+	-- An old single HUD position becomes two, each side where it was.
+	saved.hudStyle = "ARCS"
+	saved.hud.weight = "REGULAR"
+	StzxUIDB.profiles.Default.positions = StzxUIDB.profiles.Default.positions or {}
+	StzxUIDB.profiles.Default.positions.HUD = { x = -500, y = 100 }
+	StzxUIDB.profiles.Default.positions.HUDPlayer, StzxUIDB.profiles.Default.positions.HUDTarget = nil, nil
+	Reload()
+	local pos = StzxUI.profile.positions
+	-- Old box: 2 * (170 + 110 + 14 + 230) = 1048 wide, 220 tall; its middle at (24, -10).
+	check(pos.HUD == nil and pos.HUDPlayer and pos.HUDTarget, "old HUD position moved over to the two frames")
+	check(pos.HUDPlayer.x == 24 - 170 - 300 and pos.HUDPlayer.y == 100 and pos.HUDTarget.x == 24 + 170
+		and pos.HUDTarget.y == 100, "...your frame ends where the left side did, the target's starts where the right did")
+	pos.HUDPlayer, pos.HUDTarget = nil, nil
 
 	---------------------------------------------------------------------------
 	-- Flanks: the party either side of the HUD

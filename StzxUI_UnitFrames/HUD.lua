@@ -24,9 +24,15 @@
 -- incoming-heal arc on Arcs, which needs health + heals: it shows only when
 -- every number is plain, and hides itself otherwise.
 --
--- Clicks: the HUD is click-through by default (it sits over the world, round
--- your character). "Click the HUD" turns on two secure unit buttons over the
--- name and numbers: left-click targets, right-click opens the menu.
+-- Two frames, like Blizzard's: "HUD: you" and "HUD: target" are separate
+-- secure unit frames, each moved and sized on its own in move mode. Left-click
+-- targets, right-click opens the unit menu (set focus, raid marker, PvP, loot
+-- and so on), hover shows the tooltip; all of it works in fights. The target
+-- frame shows only while you have a target. "Click-through" turns the clicks
+-- off for anyone who'd rather click the world there.
+--
+-- Status icons by the name, as on Blizzard's frames: raid marker, group
+-- leader, PvP flag, and for you, in combat or resting.
 
 local _, ns = ...
 local StzxUI = _G.StzxUI
@@ -48,7 +54,7 @@ HUD.WEIGHTS = { { "THIN", "Thin" }, { "REGULAR", "Regular" }, { "BOLD", "Bold" }
 -- Saved per profile under UnitFrames.hud (the style itself is UnitFrames.hudStyle).
 HUD.DEFAULTS = {
 	weight = "REGULAR",     -- how thick the bars are
-	spread = 170,           -- from the HUD's middle to each side
+	spread = 170,           -- where the two frames start, either side of the middle
 	height = 220,           -- Arcs and Brackets: how tall the bars are
 	gap = 14,               -- between a bar and its numbers
 	showPower = true,       -- your mana / rage / energy beside your health
@@ -56,7 +62,8 @@ HUD.DEFAULTS = {
 	classColour = true,     -- your health in your class colour (else white)
 	healPrediction = true,  -- incoming heals as a soft green stretch, +N by the percent
 	targetAuras = true,     -- your target's buffs and debuffs under its side
-	clickable = false,      -- secure click areas over the name and numbers
+	clickThrough = false,   -- clicks pass through to the world (no targeting or menu)
+	statusIcons = true,     -- raid marker, leader, PvP, combat / resting by the name
 }
 
 local MEDIA = "Interface\\AddOns\\StzxUI_UnitFrames\\Media\\"
@@ -92,7 +99,8 @@ local SLAB_W = 300   -- Slab: each block's width
 local POWER_WORD = { MANA = "MANA", RAGE = "RAGE", ENERGY = "ENERGY", FOCUS = "FOCUS", HAPPINESS = "HAPPINESS" }
 
 local db, hud           -- the UnitFrames settings, and the HUD's own part of them
-local root              -- the frame everything hangs from (moved in move mode)
+local you, them         -- the two secure frames: you and your target
+local sides = {}        -- { key, frame, w, h, keepRight } for each, in move mode's terms
 local view              -- the style that's built: bars and text blocks
 local testing = false   -- move mode's test frames: a made-up target
 local IsOn
@@ -289,8 +297,82 @@ end
 -- Text blocks
 ---------------------------------------------------------------------------
 
+-- Status icons: raid marker, group leader, PvP flag, and for you, in combat
+-- or resting (the same art as Blizzard's frames). A row at the start of the
+-- name line; the name follows it.
+local ICON = 14
+local MARKERS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
+local STATE = "Interface\\CharacterFrame\\UI-StateIcon"
+local LEADER = "Interface\\GroupFrame\\UI-Group-LeaderIcon"
+local PVP = "Interface\\TargetingFrame\\UI-PVP-"
+
+local function IconRow(parent, fromRight)
+	local row = CreateFrame("Frame", nil, parent)
+	row:SetSize(0.1, ICON)
+	row:EnableMouse(false)
+	row.fromRight = fromRight
+	row.icons = {}
+	for i = 1, 4 do
+		local tex = row:CreateTexture(nil, "OVERLAY")
+		tex:SetSize(ICON, ICON)
+		tex:Hide()
+		row.icons[i] = tex
+	end
+	return row
+end
+
+-- What to show for `unit`: { file, left, right, top, bottom } each.
+local function StatusIcons(unit)
+	local list = {}
+	local marker = GetRaidTargetIndex and Plain(GetRaidTargetIndex(unit))
+	if marker and marker >= 1 and marker <= 8 then
+		local col, row = (marker - 1) % 4, math.floor((marker - 1) / 4)
+		list[#list + 1] = { MARKERS, col / 4, (col + 1) / 4, row / 4, (row + 1) / 4 }
+	end
+	if UnitIsGroupLeader and Plain(UnitIsGroupLeader(unit)) then list[#list + 1] = { LEADER } end
+	if UnitIsPVPFreeForAll and Plain(UnitIsPVPFreeForAll(unit)) then
+		list[#list + 1] = { PVP .. "FFA", 0, 0.6, 0, 0.6 }
+	elseif UnitIsPVP and Plain(UnitIsPVP(unit)) then
+		local faction = Plain(UnitFactionGroup(unit))
+		if faction == "Horde" or faction == "Alliance" then
+			list[#list + 1] = { PVP .. faction, 0, 0.6, 0, 0.6 }
+		end
+	end
+	if unit == "player" then
+		if Plain(UnitAffectingCombat("player")) then
+			list[#list + 1] = { STATE, 0.5, 1, 0, 0.49 }
+		elseif IsResting and IsResting() then
+			list[#list + 1] = { STATE, 0, 0.5, 0, 0.421875 }
+		end
+	end
+	return list
+end
+
+local function FillIcons(t, list)
+	local row = t.icons
+	if not hud.statusIcons then list = {} end
+	for i, tex in ipairs(row.icons) do
+		local icon = list[i]
+		tex:ClearAllPoints()
+		if icon then
+			tex:SetTexture(icon[1])
+			tex:SetTexCoord(icon[2] or 0, icon[3] or 1, icon[4] or 0, icon[5] or 1)
+			local x = (i - 1) * (ICON + 2)
+			if row.fromRight then tex:SetPoint("RIGHT", row, "RIGHT", -x, 0)
+			else tex:SetPoint("LEFT", row, "LEFT", x, 0) end
+			tex:Show()
+		else
+			tex:Hide()
+		end
+	end
+	local n = math.min(#list, #row.icons)
+	local width = n > 0 and n * (ICON + 2) + 2 or 0.1
+	row:SetWidth(width)
+	if t.slab then t.name:SetWidth(SLAB_W - 90 - width) end
+end
+
 -- Arcs and Brackets: a block of text beside a bar.
---   NAME  ·  LEVEL
+--   [icons] NAME  ·  LEVEL
 --   4,218  97%  +340       (the big number; percent and heals on the outside)
 --   MANA 64%               (target: 1,764 HP)
 --   ON YOU                 (target: who it's after, threat)
@@ -302,10 +384,12 @@ local function SideText(parent, right)
 	t.box = CreateFrame("Frame", nil, parent)
 	t.box:SetSize(TEXT_W, 104)
 	t.box:EnableMouse(false)
+	t.icons = IconRow(t.box, right)
+	t.icons:SetPoint(top)
 	t.name = Text(t.box, LABEL_FONT, 12, COLOUR.label, align)
-	t.name:SetPoint(top)
+	t.name:SetPoint(align, t.icons, right and "LEFT" or "RIGHT")
 	t.big = Text(t.box, NUMBER_FONT, 42, COLOUR.value, align)
-	t.big:SetPoint(top, t.name, below, 0, -1)
+	t.big:SetPoint(top, t.box, top, 0, -15)
 	t.pct = Text(t.box, NUMBER_FONT, 18, COLOUR.label, align)
 	if right then t.pct:SetPoint("BOTTOMRIGHT", t.big, "BOTTOMLEFT", -8, 5)
 	else t.pct:SetPoint("BOTTOMLEFT", t.big, "BOTTOMRIGHT", 8, 5) end
@@ -322,7 +406,7 @@ local function SideText(parent, right)
 end
 
 -- Slab: one wide block. `right` mirrors it (the target's side).
---   NAME                      60
+--   [icons] NAME              60
 --   4,218  97%
 --   [=========== health ===========]
 --   MANA                     64%
@@ -333,8 +417,10 @@ local function SlabSide(parent, right, bigSize)
 	t.box = CreateFrame("Frame", nil, parent)
 	t.box:SetSize(SLAB_W, 110)
 	t.box:EnableMouse(false)
+	t.icons = IconRow(t.box, false)
+	t.icons:SetPoint("TOPLEFT", t.box, "TOPLEFT", 0, 1)
 	t.name = Text(t.box, LABEL_FONT, 12, COLOUR.label, "LEFT")
-	t.name:SetPoint("TOPLEFT")
+	t.name:SetPoint("LEFT", t.icons, "RIGHT")
 	t.name:SetWidth(SLAB_W - 90)
 	t.level = Text(t.box, LABEL_FONT, 12, COLOUR.label, "RIGHT")
 	t.level:SetPoint("TOPRIGHT")
@@ -365,10 +451,15 @@ local function SlabSide(parent, right, bigSize)
 end
 
 ---------------------------------------------------------------------------
--- The three views. Each has the same parts, so one update fills them all:
---   hp, mp  your health and power bars;  th  your target's health bar
+-- The views. Each has the same parts, so one update fills them all:
+--   hp, mp  your health and power bars (in your frame)
+--   th      your target's health bar (in the target frame)
 --   P, T    the player and target text blocks
 --   combo   combo point pips on the target side
+-- Layout() places the parts inside the two frames and returns the size
+-- each frame needs: your width, height, then the target's.
+-- Your frame hangs off its right edge (the side by your character), the
+-- target's off its left, so the sides grow outwards.
 ---------------------------------------------------------------------------
 
 local function ArcFile(side, weight)
@@ -377,13 +468,13 @@ end
 
 local function MakeArcs()
 	local v = { style = "ARCS" }
-	v.hp = NewBar(root, true, false, ArcFile("left", Weight()))
-	v.mp = NewBar(root, true, false, MEDIA .. "hud-arc-left-line.png")
-	v.th = NewBar(root, true, false, ArcFile("right", Weight()))
-	AddHealArc(v.hp, root)
-	AddHealArc(v.th, root)
-	v.P = SideText(root, true)
-	v.T = SideText(root, false)
+	v.hp = NewBar(you, true, false, ArcFile("left", Weight()))
+	v.mp = NewBar(you, true, false, MEDIA .. "hud-arc-left-line.png")
+	v.th = NewBar(them, true, false, ArcFile("right", Weight()))
+	AddHealArc(v.hp, you)
+	AddHealArc(v.th, them)
+	v.P = SideText(you, true)
+	v.T = SideText(them, false)
 	function v.Layout()
 		local weight = Weight()
 		SetArcFile(v.hp, ArcFile("left", weight))
@@ -393,12 +484,13 @@ local function MakeArcs()
 		local w = h * ARC_W / ARC_H
 		for _, bar in ipairs({ v.hp, v.mp, v.th }) do bar:SetSize(w, h) end
 		v.hp:ClearAllPoints()
-		v.hp:SetPoint("RIGHT", root, "CENTER", -hud.spread, 0)
+		v.hp:SetPoint("RIGHT", you, "RIGHT")
 		v.th:ClearAllPoints()
-		v.th:SetPoint("LEFT", root, "CENTER", hud.spread, 0)
+		v.th:SetPoint("LEFT", them, "LEFT")
 		-- The power arc runs just outside the health one, a few pixels clear.
+		local inset = (ARC_STROKE[weight] / 2 + LINE_STROKE / 2 + 8) * scale
 		v.mp:ClearAllPoints()
-		v.mp:SetPoint("RIGHT", v.hp, "RIGHT", -(ARC_STROKE[weight] / 2 + LINE_STROKE / 2 + 8) * scale, 0)
+		v.mp:SetPoint("RIGHT", v.hp, "RIGHT", -inset, 0)
 		-- The numbers start a gap past where the curve bows furthest out:
 		-- in the art, the middle of the curve sits CURVE_X pixels in from the
 		-- image's outer edge (tools/make_hud_art.py), less half its stroke.
@@ -410,20 +502,22 @@ local function MakeArcs()
 		v.P.box:SetPoint("RIGHT", outer, "LEFT", bowP - hud.gap, -6)
 		v.T.box:ClearAllPoints()
 		v.T.box:SetPoint("LEFT", v.th, "RIGHT", hud.gap - bowT, -6)
-		return 2 * (hud.spread + 2 * w + hud.gap + TEXT_W), h
+		local arcs = w + (hud.showPower and inset or 0)
+		return math.max(arcs, arcs - bowP + hud.gap + TEXT_W), h,
+			math.max(w, w - bowT + hud.gap + TEXT_W), h
 	end
 	return v
 end
 
 local function MakeBrackets()
 	local v = { style = "BRACKETS" }
-	v.hp = NewBar(root, true)
-	v.mp = NewBar(root, true)
-	v.th = NewBar(root, true)
+	v.hp = NewBar(you, true)
+	v.mp = NewBar(you, true)
+	v.th = NewBar(them, true)
 	AddHealBar(v.hp)
 	AddHealBar(v.th)
-	v.P = SideText(root, true)
-	v.T = SideText(root, false)
+	v.P = SideText(you, true)
+	v.T = SideText(them, false)
 	function v.Layout()
 		local h = hud.height * 0.85
 		local size = BRACKET[Weight()]
@@ -431,17 +525,18 @@ local function MakeBrackets()
 		v.mp:SetSize(size[2], h)
 		v.th:SetSize(size[1], h)
 		v.hp:ClearAllPoints()
-		v.hp:SetPoint("RIGHT", root, "CENTER", -hud.spread, 0)
+		v.hp:SetPoint("RIGHT", you, "RIGHT")
 		v.mp:ClearAllPoints()
 		v.mp:SetPoint("RIGHT", v.hp, "LEFT", -4, 0)
 		v.th:ClearAllPoints()
-		v.th:SetPoint("LEFT", root, "CENTER", hud.spread, 0)
+		v.th:SetPoint("LEFT", them, "LEFT")
 		local outer = hud.showPower and v.mp or v.hp
 		v.P.box:ClearAllPoints()
 		v.P.box:SetPoint("RIGHT", outer, "LEFT", -hud.gap, -6)
 		v.T.box:ClearAllPoints()
 		v.T.box:SetPoint("LEFT", v.th, "RIGHT", hud.gap, -6)
-		return 2 * (hud.spread + size[1] + size[2] + 4 + hud.gap + TEXT_W), hud.height
+		local bars = size[1] + (hud.showPower and size[2] + 4 or 0)
+		return bars + hud.gap + TEXT_W, hud.height, size[1] + hud.gap + TEXT_W, hud.height
 	end
 	return v
 end
@@ -449,24 +544,21 @@ end
 -- Slab and Hairline: the same two blocks; `sizes` is how thick the lines are.
 local function MakeBlocks(style, sizes, bigSize)
 	local v = { style = style, sizes = sizes }
-	v.P = SlabSide(root, false, bigSize)
-	v.T = SlabSide(root, true, bigSize)
+	v.P = SlabSide(you, false, bigSize)
+	v.T = SlabSide(them, true, bigSize)
 	v.hp, v.mp, v.th = v.P.bar, v.P.mp, v.T.bar
 	v.T.mp:Hide() -- the target's power row holds its combo points instead
 	AddHealBar(v.hp)
 	AddHealBar(v.th)
+	v.P.box:SetPoint("CENTER")
+	v.T.box:SetPoint("CENTER")
 	function v.Layout()
 		local size = sizes[Weight()]
 		for _, t in ipairs({ v.P, v.T }) do
 			t.bar:SetHeight(size[1])
 			t.mp:SetHeight(size[2])
 		end
-		local inner = math.max(20, hud.spread - 60)
-		v.P.box:ClearAllPoints()
-		v.P.box:SetPoint("RIGHT", root, "CENTER", -inner, 0)
-		v.T.box:ClearAllPoints()
-		v.T.box:SetPoint("LEFT", root, "CENTER", inner, 0)
-		return 2 * (inner + SLAB_W), 120
+		return SLAB_W, 120, SLAB_W, 120
 	end
 	return v
 end
@@ -518,6 +610,7 @@ function HUD.UpdatePlayer()
 		Fill(view.mp, unit, true)
 	end
 
+	FillIcons(P, StatusIcons(unit))
 	local level = LevelText(unit)
 	if P.slab then
 		SetName(P.name, unit)
@@ -583,6 +676,7 @@ local function SampleTarget(T)
 	if view.th.healArc then view.th.healArc:Hide() end
 	Paint(T.big, c)
 	T.heal:SetText("")
+	FillIcons(T, { { MARKERS, 0.75, 1, 0.25, 0.5 } }) -- a skull
 	if T.slab then
 		T.name:SetText("BURLY ROCKJAW TROGG")
 		T.level:SetText("12")
@@ -621,6 +715,7 @@ function HUD.UpdateTarget()
 	Fill(view.th, unit)
 	ShowHeals(view.th, unit, T.heal, dead)
 	Paint(T.big, colour)
+	FillIcons(T, StatusIcons(unit))
 
 	local level, kind = LevelText(unit)
 	-- Who it's after: you (in red), someone else, or no one.
@@ -694,29 +789,86 @@ function HUD.Refresh()
 end
 
 ---------------------------------------------------------------------------
--- Layout: sizes and spots from the settings
+-- The secure side: frame sizes, clicks and when the target frame shows.
+-- None of it can change in a fight, so it waits for the fight to end.
 ---------------------------------------------------------------------------
 
--- The HUD's box changes size with the settings; keep its middle where it
--- was (move mode remembers the top-left corner).
-local function KeepCentred(width, height)
-	local oldW, oldH = root.boxW, root.boxH
-	root.boxW, root.boxH = width, height
+local afterCombat = {}
+local waiter = CreateFrame("Frame")
+waiter:SetScript("OnEvent", function(self)
+	self:UnregisterAllEvents()
+	local list = afterCombat
+	afterCombat = {}
+	for fn in pairs(list) do fn() end
+end)
+
+local function Secure(fn)
+	if InCombatLockdown() then
+		afterCombat[fn] = true
+		waiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+	else
+		fn()
+	end
+end
+
+-- When a frame changes size, keep its inner edge where it was: your
+-- frame's right edge, the target's left, and both their middles.
+local function KeepPlace(side, width, height)
+	local frame = side.frame
+	local oldW, oldH = frame.boxW, frame.boxH
+	frame.boxW, frame.boxH = width, height
+	if not oldW then return end
 	local profile = StzxUI.profile
-	local saved = profile and profile.positions and profile.positions.HUD
-	if oldW and type(saved) == "table" and tonumber(saved.x) and tonumber(saved.y) then
-		local scale = tonumber(profile.scales and profile.scales.HUD) or 1
-		saved.x = saved.x + (oldW - width) * scale / 2
+	local saved = profile and profile.positions and profile.positions[side.key]
+	if type(saved) == "table" and tonumber(saved.x) and tonumber(saved.y) then
+		local scale = tonumber(profile.scales and profile.scales[side.key]) or 1
+		if side.keepRight then saved.x = saved.x + (oldW - width) * scale end
 		saved.y = saved.y + (height - oldH) * scale / 2
 	end
 end
 
+-- The target frame: shown only while you have one (the game's own unit
+-- watch, so it works in fights), always in test mode, never with Target off.
+local function WatchTarget()
+	if not them then return end
+	if hud.showTarget and testing then
+		UnregisterUnitWatch(them)
+		them:Show()
+	elseif hud.showTarget then
+		RegisterUnitWatch(them)
+	else
+		UnregisterUnitWatch(them)
+		them:Hide()
+	end
+end
+
+local function ApplyFrames()
+	for _, side in ipairs(sides) do
+		if side.frame.boxW ~= side.w or side.frame.boxH ~= side.h then
+			KeepPlace(side, side.w, side.h)
+			side.frame:SetSize(side.w, side.h)
+			StzxUI:SetMoverSize(side.key, side.w, side.h)
+		end
+		side.frame:EnableMouse(not hud.clickThrough)
+	end
+	WatchTarget()
+end
+
+function HUD.ApplyClicks() Secure(ApplyFrames) end
+
+---------------------------------------------------------------------------
+-- Layout: sizes and spots from the settings
+---------------------------------------------------------------------------
+
+local function Measure()
+	local pw, ph, tw, th = view.Layout()
+	sides[1].w, sides[1].h = math.floor(pw + 0.5), math.floor(ph + 0.5)
+	sides[2].w, sides[2].h = math.floor(tw + 0.5), math.floor(th + 0.5)
+end
+
 function HUD.Layout()
 	if not view then return end
-	local width, height = view.Layout()
-	root:SetSize(width, height)
-	KeepCentred(width, height)
-	StzxUI:SetMoverSize("HUD", width, height)
+	Measure()
 
 	-- Combo points: under the target's numbers (Slab: in its power row).
 	local combo, T = view.combo, view.T
@@ -740,48 +892,8 @@ function HUD.Layout()
 			auras:SetPoint("TOPLEFT", combo, "BOTTOMLEFT", 0, 6)
 		end
 	end
-	HUD.ApplyClicks()
+	Secure(ApplyFrames)
 	HUD.Refresh()
-end
-
----------------------------------------------------------------------------
--- Clicks (secure unit buttons, optional)
----------------------------------------------------------------------------
-
-local function ClickButton(name, unit, over)
-	local button = CreateFrame("Button", name, root, "SecureUnitButtonTemplate")
-	button:SetAttribute("unit", unit)
-	button:SetAttribute("*type1", "target")
-	button:SetAttribute("*type2", "togglemenu")
-	button:RegisterForClicks("AnyUp")
-	button:SetAllPoints(over)
-	button:SetFrameLevel(over:GetFrameLevel() + 5)
-	button:SetScript("OnEnter", function(self)
-		GameTooltip_SetDefaultAnchor(GameTooltip, self)
-		GameTooltip:SetUnit(unit)
-		GameTooltip:Show()
-	end)
-	button:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	button:EnableMouse(false)
-	return button
-end
-
--- Turn the click areas on or off (secure: out of combat only, else after).
-local clickWaiter
-function HUD.ApplyClicks()
-	if not (view and view.clickPlayer) then return end
-	if InCombatLockdown() then
-		clickWaiter = clickWaiter or CreateFrame("Frame")
-		clickWaiter:RegisterEvent("PLAYER_REGEN_ENABLED")
-		clickWaiter:SetScript("OnEvent", function(self)
-			self:UnregisterAllEvents()
-			HUD.ApplyClicks()
-		end)
-		return
-	end
-	local on = hud.clickable and true or false
-	view.clickPlayer:EnableMouse(on)
-	view.clickTarget:EnableMouse(on)
 end
 
 ---------------------------------------------------------------------------
@@ -811,12 +923,67 @@ local function MakeAuraAnchor(parent, right)
 	return anchor
 end
 
+-- One side: a secure unit button like Blizzard's frames. Left-click
+-- targets, right-click opens the unit menu, hover shows the tooltip.
+local function MakeFrame(name, unit)
+	local frame = CreateFrame("Button", name, UIParent, "SecureUnitButtonTemplate")
+	frame:SetFrameStrata("LOW")
+	frame:SetSize(TEXT_W, 120)
+	frame.unit = unit
+	frame:SetAttribute("unit", unit)
+	frame:SetAttribute("*type1", "target")
+	frame:SetAttribute("*type2", "togglemenu")
+	frame:RegisterForClicks("AnyUp")
+	frame:SetScript("OnEnter", function(self)
+		GameTooltip_SetDefaultAnchor(GameTooltip, self)
+		GameTooltip:SetUnit(self.unit)
+		GameTooltip:Show()
+	end)
+	frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	return frame
+end
+
 local MAKERS = { ARCS = MakeArcs, BRACKETS = MakeBrackets, SLAB = MakeSlab, HAIRLINE = MakeHairline }
 
 IsOn = function(settings)
 	return MAKERS[(settings or db).hudStyle] ~= nil
 end
 HUD.IsOn = IsOn
+
+-- How far each frame starts from the middle of the screen.
+local function StartGap()
+	return view.sizes and math.max(20, hud.spread - 60) or hud.spread
+end
+
+-- Before the split, the HUD was one box saved as "HUD". Put the two frames
+-- where its two sides were, so nobody has to move them again.
+local function MoveOldPosition()
+	local profile = StzxUI.profile
+	local positions = profile and profile.positions
+	local old = positions and positions.HUD
+	if type(old) ~= "table" then return end
+	local scales = profile.scales or {}
+	if not (positions.HUDPlayer or positions.HUDTarget) and tonumber(old.x) and tonumber(old.y) then
+		local scale = tonumber(scales.HUD) or 1
+		-- The old box's size, by its old sums.
+		local W, H
+		if view.style == "ARCS" then
+			W, H = 2 * (hud.spread + 2 * hud.height * ARC_W / ARC_H + hud.gap + TEXT_W), hud.height
+		elseif view.style == "BRACKETS" then
+			local size = BRACKET[Weight()]
+			W, H = 2 * (hud.spread + size[1] + size[2] + 4 + hud.gap + TEXT_W), hud.height
+		else
+			W, H = 2 * (StartGap() + SLAB_W), 120
+		end
+		local cx, cy = old.x + W * scale / 2, old.y - H * scale / 2
+		local gap = StartGap() * scale
+		positions.HUDPlayer = { x = cx - gap - sides[1].w * scale, y = cy + sides[1].h * scale / 2 }
+		positions.HUDTarget = { x = cx + gap, y = cy + sides[2].h * scale / 2 }
+		if scales.HUD then scales.HUDPlayer, scales.HUDTarget = scales.HUD, scales.HUD end
+	end
+	positions.HUD = nil
+	scales.HUD = nil
+end
 
 local function OnEvent(_, event, unit)
 	if event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
@@ -825,9 +992,13 @@ local function OnEvent(_, event, unit)
 		HUD.Refresh()
 	elseif event == "UNIT_TARGET" then
 		HUD.UpdateTarget()
-	elseif event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_THREAT_SITUATION_UPDATE"
-		or event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+	elseif event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_THREAT_SITUATION_UPDATE" then
 		if TargetShown() then UpdateThreat(view.T.threat) end
+	elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" or event == "RAID_TARGET_UPDATE"
+		or event == "PARTY_LEADER_CHANGED" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_UPDATE_RESTING" then
+		-- Status icons (and threat, which resets when a fight starts or ends).
+		HUD.UpdatePlayer()
+		HUD.UpdateTarget()
 	elseif unit == "player" then
 		HUD.UpdatePlayer()
 	elseif unit == "target" then
@@ -838,62 +1009,74 @@ end
 -- Called by the module when a HUD style is picked (out of combat).
 function HUD.Build(unitFramesDB)
 	db, hud = unitFramesDB, unitFramesDB.hud
-	if not IsOn(db) or root then return root end
+	if not IsOn(db) or you then return you end
+	hud.clickable = nil -- the old opt-in; the frames take clicks now unless Click-through is on
 
-	root = CreateFrame("Frame", "StzxUIHUD", UIParent)
-	root:SetFrameStrata("LOW")
-	root:SetSize(600, 220)
-	root:EnableMouse(false)
+	you = MakeFrame("StzxUIHUDPlayer", "player")
+	them = MakeFrame("StzxUIHUDTarget", "target")
+	sides[1] = { key = "HUDPlayer", frame = you, keepRight = true }
+	sides[2] = { key = "HUDTarget", frame = them }
 	view = MAKERS[db.hudStyle]()
-	view.combo = StzxUI.Combo.CreateRow(root)
-	view.combo:SetFrameLevel(root:GetFrameLevel() + 5)
-	view.auras = MakeAuraAnchor(root, view.T.slab)
-	view.clickPlayer = ClickButton("StzxUIHUDPlayerButton", "player", view.P.box)
-	view.clickTarget = ClickButton("StzxUIHUDTargetButton", "target", view.T.box)
-	RegisterUnitWatch(view.clickTarget) -- shows only while you have a target
+	view.combo = StzxUI.Combo.CreateRow(them)
+	view.combo:SetFrameLevel(them:GetFrameLevel() + 5)
+	view.auras = MakeAuraAnchor(them, view.T.slab)
 
-	StzxUI:RegisterMover("HUD", root, {
-		label = "HUD (you and your target)",
+	-- Size the frames first, so move mode and the old position start right.
+	Measure()
+	for _, side in ipairs(sides) do
+		side.frame:SetSize(side.w, side.h)
+		side.frame.boxW, side.frame.boxH = side.w, side.h
+	end
+	MoveOldPosition()
+	local gap = StartGap()
+	StzxUI:RegisterMover("HUDPlayer", you, {
+		label = "HUD: you",
 		category = "Unit frames",
-		default = { "CENTER", "CENTER", 0, -40 },
-		-- Ctrl + mouse wheel in move mode: the sides closer or further apart.
-		widthWheel = function(delta)
-			hud.spread = math.max(60, math.min(400, hud.spread + (delta > 0 and 10 or -10)))
-			HUD.Layout()
-		end,
+		default = { "RIGHT", "CENTER", -gap, -40 },
+	})
+	StzxUI:RegisterMover("HUDTarget", them, {
+		label = "HUD: target",
+		category = "Unit frames",
+		default = { "LEFT", "CENTER", gap, -40 },
+		isShown = function() return hud.showTarget end,
 	})
 
+	local events = CreateFrame("Frame")
 	for _, event in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER",
 		"UNIT_DISPLAYPOWER", "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_FACTION", "UNIT_FLAGS",
 		"UNIT_CONNECTION", "UNIT_CLASSIFICATION_CHANGED" }) do
-		root:RegisterUnitEvent(event, "player", "target")
+		events:RegisterUnitEvent(event, "player", "target")
 	end
-	pcall(root.RegisterUnitEvent, root, "UNIT_HEAL_PREDICTION", "player", "target")
-	root:RegisterUnitEvent("UNIT_TARGET", "target")
-	root:RegisterUnitEvent("UNIT_THREAT_LIST_UPDATE", "target")
-	root:RegisterUnitEvent("UNIT_THREAT_SITUATION_UPDATE", "player")
-	root:RegisterEvent("PLAYER_TARGET_CHANGED")
-	root:RegisterEvent("PLAYER_ENTERING_WORLD")
-	root:RegisterEvent("PLAYER_REGEN_DISABLED")
-	root:RegisterEvent("PLAYER_REGEN_ENABLED")
-	root:SetScript("OnEvent", OnEvent)
+	pcall(events.RegisterUnitEvent, events, "UNIT_HEAL_PREDICTION", "player", "target")
+	events:RegisterUnitEvent("UNIT_TARGET", "target")
+	events:RegisterUnitEvent("UNIT_THREAT_LIST_UPDATE", "target")
+	events:RegisterUnitEvent("UNIT_THREAT_SITUATION_UPDATE", "player")
+	for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED",
+		"PLAYER_REGEN_ENABLED", "RAID_TARGET_UPDATE", "PARTY_LEADER_CHANGED", "GROUP_ROSTER_UPDATE",
+		"PLAYER_UPDATE_RESTING" }) do
+		events:RegisterEvent(event)
+	end
+	events:SetScript("OnEvent", OnEvent)
 	StzxUI.Combo.OnChange(HUD.UpdateCombo)
 
-	-- Move mode's test frames: a made-up target so the target side can be placed.
+	-- Move mode's test frames: a made-up target so the target frame can be placed.
 	StzxUI:RegisterTestMode("hud", function(on)
 		testing = on
+		Secure(WatchTarget)
 		HUD.UpdateTarget()
 	end)
 
 	HUD.Layout()
-	return root
+	return you
 end
 
 -- Shared with the Flanks party look (Flanks.lua).
 HUD.NewBar, HUD.AddHealBar, HUD.Text, HUD.Paint, HUD.COLOUR = NewBar, AddHealBar, Text, Paint, COLOUR
 HUD.NUMBER_FONT, HUD.LABEL_FONT = NUMBER_FONT, LABEL_FONT
 function HUD.Settings() return hud end
+-- Your frame and the target's (Flanks sits outside them).
+function HUD.Frames() return you, them end
+function HUD.Root() return you end
 
 -- For tests.
 function HUD.View() return view end
-function HUD.Root() return root end

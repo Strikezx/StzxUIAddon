@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Changed
+- **HUD styles are now two real unit frames**, like Blizzard's player and target frames: **HUD: you** and **HUD: target**. Each moves and scales on its own in move mode. Left-click targets, right-click opens the unit menu (set focus, raid marker, PvP, loot options and so on), hover shows the tooltip; it all works in fights. The target frame shows only while you have a target (always while test frames are on, so you can place it). A HUD you'd already placed is split where its two sides were.
+- HUD: **status icons** by the name, as on Blizzard's frames: raid marker, group leader and PvP flag, plus combat or resting by yours (a setting).
+- HUD: **Click-through** replaces "Clickable": the frames take clicks by default; turn this on to click the world through them instead. The Spread slider is gone (move each side instead).
+- Flanks: the left pair follows HUD: you, the right pair HUD: target.
 - **Options window redesign** (/stzx): wider window with search, Move mode and Test frames in the top bar; each page has a one-line description and **section tabs** (pills) so one part shows at a time; sections are rounded **cards**; checkboxes are **slide switches**; every option shows a short grey description under its name (full text on hover); options that depend on a switch **fly out** under it only while it's on; the sidebar foot shows your profile and a **Reload UI** button. Search results are cards titled page > section; click one to jump there.
 - Fewer sidebar pages: Action Bars, Minimap and Bags are one page (**Bars, Map & Bags**); Reminders and Fishing joined **Helpers**; Rare Alerts is **Rares**; Info & Data Bars is **Info Bar**; Sections is **Modules**.
 - Merged controls (what's saved doesn't change): each unit frame's show buffs / show debuffs / only mine is one **Auras** dropdown; party and raid show debuffs / only dispellable is one **Debuffs** dropdown; each info bar readout's show + place in the bar is one dropdown (Off, Left, Centre, Right); decline duels / duels to the death is one **Auto-decline** dropdown.

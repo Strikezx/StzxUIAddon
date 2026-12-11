@@ -11,8 +11,9 @@
 -- after them. Out of range, they fade.
 --
 -- Picked under Party & Raid > Party look. It needs a HUD style (Unit Frames >
--- Frame style); without one the classic party frames show. It moves with the
--- HUD. In a raid it steps aside for the raid frames.
+-- Frame style); without one the classic party frames show. The left pair
+-- moves with "HUD: you", the right pair with "HUD: target". In a raid it
+-- steps aside for the raid frames.
 --
 -- Clicks: each member is a secure unit button (works in fights): left-click
 -- targets, right-click opens the menu, and your click-casting spells work on
@@ -32,7 +33,7 @@ ns.Flanks = Flanks
 
 local CELL_W, CELL_H = 130, 44
 local BAR_W = 4
-local OUTSIDE = 28        -- from the HUD's outer edge
+local OUTSIDE = 28        -- from the HUD frames' outer edges
 local ROW_GAP = 12        -- between the two members on one side
 local OUT_OF_RANGE = 0.45
 local RANGE_EVERY = 0.5   -- seconds between range checks
@@ -130,11 +131,12 @@ local function MakeFace(i)
 end
 
 local function Place()
+	local you, them = HUD.Frames()
 	for i, face in ipairs(faces) do
 		local right, upper = face.right, (i % 2 == 1)
 		face:ClearAllPoints()
 		local point = (upper and "BOTTOM" or "TOP") .. (right and "LEFT" or "RIGHT")
-		face:SetPoint(point, root, right and "RIGHT" or "LEFT",
+		face:SetPoint(point, right and them or you, right and "RIGHT" or "LEFT",
 			right and OUTSIDE or -OUTSIDE, upper and ROW_GAP / 2 or -ROW_GAP / 2)
 	end
 end
@@ -235,12 +237,18 @@ local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_CONNECTION", "UNIT_
 -- flanks were built (a HUD style is on), false to fall back to the party frames.
 function Flanks.Build()
 	if container then return true end
-	root = HUD.Root()
-	if not root then return false end
+	if not HUD.Root() then return false end
+	-- The faces' own parent: on the screen, not inside a HUD frame, so they
+	-- keep their size when a HUD frame is scaled in move mode.
+	root = CreateFrame("Frame", nil, UIParent)
+	root:SetAllPoints(UIParent)
+	root:SetFrameStrata("LOW")
+	root:EnableMouse(false)
 
 	-- A secure parent so the buttons can step aside in a raid, fights included.
-	container = CreateFrame("Frame", "StzxUIFlanks", root, "SecureHandlerStateTemplate")
+	container = CreateFrame("Frame", "StzxUIFlanks", UIParent, "SecureHandlerStateTemplate")
 	container:SetAllPoints(root)
+	container:SetFrameStrata("LOW")
 	RegisterStateDriver(container, "visibility", VISIBILITY)
 	for i = 1, 4 do MakeFace(i) end
 	Place()
