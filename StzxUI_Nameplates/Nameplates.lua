@@ -53,7 +53,7 @@ local Nameplates = StzxUI:NewModule("Nameplates", ADDON_NAME, {
 	rareGlowColour = "GOLD", -- GOLD, GREEN, SILVER or ACCENT
 }, {
 	title = "Nameplates",
-	description = "Clear target highlight, cast bars that show what you can interrupt, debuffs, crowd control and purgeable buffs.",
+	description = "Plates with a target outline, interruptible casts, your debuffs, crowd control and purgeable buffs.",
 })
 
 function ns.db() return Nameplates.db end
@@ -446,58 +446,67 @@ end
 ---------------------------------------------------------------------------
 
 function Nameplates:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Nameplates")
+	local page = StzxUI:AddSettingsPage("Nameplates", "StzxUI plates with interruptible casts, combo points, auras and rare glow.")
 	local function Refresh() self:RefreshAll() end
 	StzxUI:AddHeader(page, "Plates",
-		"StzxUI draws its own plate on each nameplate; clicking and targeting work as before. "
-		.. "Friendly players inside dungeons keep Blizzard's plates (the game doesn't let addons change those).")
+		"StzxUI draws on top of Blizzard's plates; clicking works as usual. Friendly players in dungeons "
+		.. "keep Blizzard's plates (addons can't change those).", "Plates")
 	StzxUI:AddSlider(page, self, "width", "Width", nil, 80, 220, 2, nil, Refresh)
 	StzxUI:AddSlider(page, self, "height", "Height", nil, 6, 24, 1, nil, Refresh)
 	StzxUI:AddDropdown(page, self, "healthText", "Health text", nil,
 		{ { "PERCENT", "Percent" }, { "NUMBER", "Number" }, { "NONE", "None" } }, Refresh)
-	StzxUI:AddCheckbox(page, self, "classColours", "Enemy players in class colours", nil, Refresh)
-	StzxUI:AddSlider(page, self, "nameSize", "Name size", "The level text grows with it.", 8, 24, 1, nil, Refresh)
-	StzxUI:AddCheckbox(page, self, "showLevel", "Show level", "Coloured by difficulty; + means elite.", Refresh)
-
-	StzxUI:AddHeader(page, "In a fight")
-	StzxUI:AddCheckbox(page, self, "targetOutline", "Outline my target", "A StzxUI-blue edge round your target's plate.", Refresh)
-	StzxUI:AddCheckbox(page, self, "comboPoints", "Show my combo points",
-		"Five pips under your target's plate, the fifth red: full means time for a finisher. "
-		.. "For rogues, and druids in cat form. Enemy casts then show just below them.", Refresh)
-	StzxUI:AddSlider(page, self, "fadeOthers", "Other plates while I have a target",
-		"How see-through the other plates are. 100% = no fading.", 30, 100, 5,
-		function(v) return v .. "%" end, Refresh)
-	StzxUI:AddCheckbox(page, self, "aggro", "Red edge when a mob is attacking me", nil, Refresh)
-	StzxUI:AddCheckbox(page, self, "rareGlow", "Glow round rares",
-		"A gently pulsing glow round a living rare or rare elite's plate, in fights too, so you can find it once "
-		.. "you're done. Goes when it dies. (Rare warnings and the rares list: Rare Alerts.)", Refresh)
-	StzxUI:AddDropdown(page, self, "rareGlowColour", "Rare glow colour", nil,
-		{ { "GOLD", "Gold" }, { "GREEN", "Green" }, { "SILVER", "Silver" }, { "ACCENT", "StzxUI accent" } }, Refresh)
-	StzxUI:AddCheckbox(page, self, "castBar", "Cast bars",
-		"Yellow: you can interrupt it. Grey with a shield: you can't. Blue: channelled.", Refresh)
-	StzxUI:AddSlider(page, self, "castHeight", "Cast bar height", nil, 6, 20, 1, nil, Refresh)
-	StzxUI:AddDropdown(page, self, "objects", "Objects (logs, chairs, quest items)",
-		"Things that aren't creatures. Blizzard gives them plates too.",
+	StzxUI:AddSlider(page, self, "nameSize", "Name size", "Level text scales with it.", 8, 24, 1, nil, Refresh)
+	StzxUI:AddCheckbox(page, self, "showLevel", "Level", "Coloured by difficulty; + means elite.", Refresh)
+	StzxUI:AddCheckbox(page, self, "classColours", "Class colours", "Enemy players in their class colour.", Refresh)
+	StzxUI:AddCheckbox(page, self, "friendlyNameOnly", "Friendly: name only",
+		"No health bar on friendly plates; players' names in class colour.", Refresh)
+	StzxUI:AddDropdown(page, self, "objects", "Objects",
+		"Logs, chairs, quest items and other non-creatures that get plates.",
 		{ { "HIDE", "No plate" }, { "NAME", "Name only" } }, Refresh)
-	StzxUI:AddCheckbox(page, self, "friendlyNameOnly", "Friendly players and NPCs: just their name",
-		"No health bar on friendly plates; players' names in their class colour.", Refresh)
-	StzxUI:AddDropdown(page, self, "debuffSource", "Aura icons",
-		"In a fight the game won't tell addons a unit's auras. StzxUI's aura row is filled in by the game itself, "
-		.. "so it works in fights (if this client can't make one, Blizzard's row shows instead). "
-		.. "Blizzard's row shows your debuffs only. StzxUI's own icons only fill in out of combat.",
-		{ { "CONTAINER", "StzxUI's aura row (works in fights)" }, { "BLIZZARD", "Blizzard's debuffs, StzxUI look (work in fights)" },
-			{ "STZXUI", "StzxUI's own icons (out of fights only)" } },
+	StzxUI:AddButton(page, "Preview", "Test plates", function() StzxUI:ToggleTestMode() end,
+		"Three fake plates mid-screen with these settings. Also /stzx test.")
+
+	StzxUI:AddHeader(page, "Target and combat", nil, "Combat")
+	StzxUI:AddCheckbox(page, self, "targetOutline", "Target outline", "An accent edge round your target's plate.", Refresh)
+	StzxUI:AddSlider(page, self, "fadeOthers", "Non-target opacity",
+		"How visible other plates are while you have a target. 100% = no fade.", 30, 100, 5,
+		function(v) return v .. "%" end, Refresh)
+	StzxUI:AddCheckbox(page, self, "aggro", "Aggro edge", "A red edge on mobs attacking you.", Refresh)
+	StzxUI:AddCheckbox(page, self, "comboPoints", "Combo points",
+		"Five pips under your target's plate; the fifth is red. Rogues and cat-form druids.", Refresh)
+	local cast = StzxUI:AddCheckbox(page, self, "castBar", "Cast bars",
+		"Yellow: interruptible. Grey with a shield: can't be interrupted. Blue: channelled.", Refresh)
+	StzxUI:Sub(page, cast)
+	StzxUI:AddSlider(page, self, "castHeight", "Height", "Cast bar height.", 6, 20, 1, nil, Refresh)
+	StzxUI:EndSub(page)
+	local glow = StzxUI:AddCheckbox(page, self, "rareGlow", "Rare glow",
+		"A pulsing glow round living rares and rare elites, even in combat, until it dies. Alerts and the "
+		.. "rares list are on the Rares page.", Refresh)
+	StzxUI:Sub(page, glow)
+	StzxUI:AddDropdown(page, self, "rareGlowColour", "Colour", "Rare glow colour.",
+		{ { "GOLD", "Gold" }, { "GREEN", "Green" }, { "SILVER", "Silver" }, { "ACCENT", "StzxUI accent" } }, Refresh)
+	StzxUI:EndSub(page)
+
+	StzxUI:AddHeader(page, "Auras",
+		"The game hides auras from addons in combat. StzxUI's aura row is filled in by the game itself, so it "
+		.. "works in combat.", "Auras")
+	local source = StzxUI:AddDropdown(page, self, "debuffSource", "Aura row",
+		"Which aura row plates use. StzxUI row: works in combat. Blizzard debuffs: yours only, in StzxUI's look. "
+		.. "StzxUI icons: out of combat only. Falls back to Blizzard's row if this client can't make one.",
+		{ { "CONTAINER", "StzxUI row (in combat)" }, { "BLIZZARD", "Blizzard debuffs" },
+			{ "STZXUI", "StzxUI icons (out of combat)" } },
 		Refresh)
-	StzxUI:AddCheckbox(page, self, "debuffs", "My debuffs on enemies", nil, Refresh)
-	StzxUI:AddCheckbox(page, self, "showCC", "Crowd control (sheep, stuns, fears)",
-		"Anyone's, shown first in the row. StzxUI's aura row only.", Refresh)
-	StzxUI:AddCheckbox(page, self, "showPurgeable", "Buffs I can purge, dispel or soothe",
-		"On enemies, shown last in the row (enrages count). StzxUI's aura row only.", Refresh)
-	StzxUI:AddSlider(page, self, "maxDebuffs", "My debuffs shown", "Not Blizzard's row.", 1, 8, 1, nil, Refresh)
-	StzxUI:AddSlider(page, self, "debuffSize", "Aura icon size",
-		"Not Blizzard's row. Changed in a fight, the aura row catches up when the fight ends.", 12, 32, 1, nil, Refresh)
-	StzxUI:AddButton(page, "Test plates", "Show / hide", function() StzxUI:ToggleTestMode() end,
-		"Three pretend plates in the middle of the screen, drawn with these settings. /stzx test does the same.")
+	StzxUI:AddCheckbox(page, self, "debuffs", "My debuffs", "Your DoTs and debuffs on enemies.", Refresh)
+	local notBlizzard = function(value) return value ~= "BLIZZARD" end
+	StzxUI:Sub(page, source, notBlizzard)
+	StzxUI:AddCheckbox(page, self, "showCC", "Crowd control",
+		"Anyone's sheep, stuns and fears, shown first.", Refresh)
+	StzxUI:AddCheckbox(page, self, "showPurgeable", "Purgeable buffs",
+		"Enemy buffs you can purge, dispel or soothe (enrages too), shown last.", Refresh)
+	StzxUI:AddSlider(page, self, "maxDebuffs", "Max debuffs", "Most of your debuffs shown.", 1, 8, 1, nil, Refresh)
+	StzxUI:AddSlider(page, self, "debuffSize", "Icon size",
+		"Changed in combat, the row catches up after the fight.", 12, 32, 1, nil, Refresh)
+	StzxUI:EndSub(page)
 end
 
 function Nameplates:OnEnable()

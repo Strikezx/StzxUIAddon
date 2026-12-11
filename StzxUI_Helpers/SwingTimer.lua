@@ -32,7 +32,7 @@ local SwingTimer = StzxUI:NewModule("SwingTimer", ADDON_NAME, {
 	hideBlizzard = true,   -- Blizzard's own swing bars stay hidden while this is on
 }, {
 	title = "Swing Timer",
-	description = "Your next melee and ranged swing as thin lines, with queued attacks and out-of-reach warning.",
+	description = "Your next melee and ranged swing as thin lines, with queued attacks and range warning.",
 })
 
 local FONT = "Fonts\\ARIALN.TTF"
@@ -257,26 +257,28 @@ end
 ---------------------------------------------------------------------------
 
 function SwingTimer:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Combat")
+	local page = StzxUI:AddSettingsPage("Combat", "Combat timer, pet and healer mana, threat, swing timer and the marker wheel.")
 	StzxUI:AddHeader(page, "Swing timer",
-		"Your next swing as thin lines (main hand, off hand, ranged), each showing only while its swing runs. "
-		.. "A queued Heroic Strike, Cleave, Maul or Raptor Strike shows its name and turns the melee lines warm "
-		.. "red. Out of reach, the line dims and its time turns red. Place it in move mode.")
-	StzxUI:AddCheckbox(page, self, "enabled", "Show the swing timer", nil, function()
-		HideBlizzard()
-		SwingTimer.Paint()
-	end)
-	StzxUI:AddSlider(page, self, "width", "Length", nil, 120, 400, 10,
+		"Thin lines to your next main-hand, off-hand and ranged swing. A queued Heroic Strike, Cleave, Maul or "
+		.. "Raptor Strike turns them red and shows its name; out of range, the time turns red.", "Swing Timer")
+	local on = StzxUI:AddCheckbox(page, self, "enabled", "Enable", "Show the swing timer. Place it in move mode.",
+		function()
+			HideBlizzard()
+			SwingTimer.Paint()
+		end)
+	StzxUI:Sub(page, on)
+	StzxUI:AddSlider(page, self, "width", "Width", nil, 120, 400, 10,
 		function(value) return ("%d px"):format(value) end, function()
 			StzxUI:SetMoverSize("SwingTimer", SwingTimer.db.width, ROW * 3 + GAP * 2)
 			SwingTimer.Paint()
 		end)
-	StzxUI:AddCheckbox(page, self, "offHand", "Off hand", "A second line when you fight with two weapons.",
+	StzxUI:AddCheckbox(page, self, "offHand", "Off hand", "A line for your off-hand weapon when dual wielding.",
 		SwingTimer.Paint)
-	StzxUI:AddCheckbox(page, self, "ranged", "Ranged", "Bows, guns, crossbows, wands and thrown weapons.",
+	StzxUI:AddCheckbox(page, self, "ranged", "Ranged", "Bows, guns, crossbows, wands and thrown.",
 		SwingTimer.Paint)
-	StzxUI:AddCheckbox(page, self, "hideBlizzard", "Hide Blizzard's swing bars",
-		"Blizzard's own swing timers (Edit Mode) stay out of sight while StzxUI's is on.", HideBlizzard)
+	StzxUI:AddCheckbox(page, self, "hideBlizzard", "Hide Blizzard's",
+		"Hide Blizzard's own swing bars (Edit Mode) while this is on.", HideBlizzard)
+	StzxUI:EndSub(page)
 end
 
 function SwingTimer:OnEnable()

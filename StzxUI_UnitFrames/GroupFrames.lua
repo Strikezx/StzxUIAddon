@@ -53,18 +53,18 @@ local RAID_DEFAULTS = {
 -- Ctrl and Alt with middle click and mouse buttons 4/5 are left free for
 -- your own key bindings; only Shift is offered there.
 local CLICK_SLOTS = {
-	{ key = "shift1", label = "Shift + left-click", prefix = "shift-", button = 1 },
-	{ key = "ctrl1", label = "Ctrl + left-click", prefix = "ctrl-", button = 1 },
-	{ key = "alt1", label = "Alt + left-click", prefix = "alt-", button = 1 },
-	{ key = "shift2", label = "Shift + right-click", prefix = "shift-", button = 2 },
-	{ key = "ctrl2", label = "Ctrl + right-click", prefix = "ctrl-", button = 2 },
-	{ key = "alt2", label = "Alt + right-click", prefix = "alt-", button = 2 },
-	{ key = "middle", label = "Middle click", prefix = "", button = 3 },
-	{ key = "shift3", label = "Shift + middle click", prefix = "shift-", button = 3 },
-	{ key = "button4", label = "Mouse button 4", prefix = "", button = 4 },
-	{ key = "shift4", label = "Shift + mouse button 4", prefix = "shift-", button = 4 },
-	{ key = "button5", label = "Mouse button 5", prefix = "", button = 5 },
-	{ key = "shift5", label = "Shift + mouse button 5", prefix = "shift-", button = 5 },
+	{ key = "shift1", label = "Shift + Left", prefix = "shift-", button = 1, card = "Left button" },
+	{ key = "ctrl1", label = "Ctrl + Left", prefix = "ctrl-", button = 1 },
+	{ key = "alt1", label = "Alt + Left", prefix = "alt-", button = 1 },
+	{ key = "shift2", label = "Shift + Right", prefix = "shift-", button = 2, card = "Right button" },
+	{ key = "ctrl2", label = "Ctrl + Right", prefix = "ctrl-", button = 2 },
+	{ key = "alt2", label = "Alt + Right", prefix = "alt-", button = 2 },
+	{ key = "middle", label = "Middle", prefix = "", button = 3, card = "Middle and side buttons" },
+	{ key = "shift3", label = "Shift + Middle", prefix = "shift-", button = 3 },
+	{ key = "button4", label = "Button 4", prefix = "", button = 4 },
+	{ key = "shift4", label = "Shift + Button 4", prefix = "shift-", button = 4 },
+	{ key = "button5", label = "Button 5", prefix = "", button = 5 },
+	{ key = "shift5", label = "Shift + Button 5", prefix = "shift-", button = 5 },
 }
 local CLICK_DEFAULTS = {}
 for _, slot in ipairs(CLICK_SLOTS) do CLICK_DEFAULTS[slot.key] = "" end
@@ -77,14 +77,13 @@ local GroupFrames = StzxUI:NewModule("GroupFrames", ADDON_NAME, {
 	clickCast = CLICK_DEFAULTS,
 }, {
 	title = "Party & Raid",
-	description = "StzxUI's party and raid frames: health, incoming heals, debuffs and dispel glow, range fading, "
-		.. "click to target and click-casting.",
+	description = "Party and raid frames: incoming heals, debuffs, dispel glow, range fade and click-casting.",
 })
 
 local HEALTH_TEXTS = {
-	{ "PERCENT", "Percent (76%)" },
-	{ "NUMBER", "Number (530)" },
-	{ "BOTH", "Number and percent" },
+	{ "PERCENT", "Percent" },
+	{ "NUMBER", "Number" },
+	{ "BOTH", "Number and %" },
 	{ "NONE", "None" },
 }
 local COLOURS = { { "CLASS", "Class colour" }, { "GREEN", "Green" } }
@@ -123,62 +122,89 @@ local function NeedsReload() StzxUI:AskReload("This change takes effect after a 
 -- Settings page
 ---------------------------------------------------------------------------
 
-local function AddCommonOptions(page, owner)
+-- Debuffs: one pick over showDebuffs / onlyDispellable (saved as before).
+local DEBUFFS = {
+	{ "ALL", "All debuffs", apply = { showDebuffs = true, onlyDispellable = false } },
+	{ "DISPEL", "Only ones I can dispel", apply = { showDebuffs = true, onlyDispellable = true } },
+	{ "NONE", "None", apply = { showDebuffs = false } },
+}
+
+-- Party and raid share these cards (Layout, Health, Debuffs), each under the
+-- frames' own switches (`subs`: the settings they fly out under).
+local function AddCommonOptions(page, owner, tab, subs, extraLayout)
+	local function Under()
+		for _, sub in ipairs(subs) do StzxUI:Sub(page, sub[1], sub[2]) end
+	end
+	StzxUI:AddHeader(page, tab .. " layout", nil, tab)
+	Under()
 	StzxUI:AddSlider(page, owner, "width", "Width", nil, 50, 300, 2, nil, Refresh)
 	StzxUI:AddSlider(page, owner, "height", "Height", nil, 20, 80, 1, nil, Refresh)
-	StzxUI:AddSlider(page, owner, "powerHeight", "Power bar height", "0 hides the power bar.", 0, 10, 1, nil, Refresh)
-	StzxUI:AddSlider(page, owner, "spacing", "Spacing", nil, 0, 20, 1, nil, Refresh)
+	StzxUI:AddSlider(page, owner, "powerHeight", "Power bar", "Power bar height. 0 hides it.", 0, 10, 1, nil, Refresh)
+	StzxUI:AddSlider(page, owner, "spacing", "Spacing", "Gap between members.", 0, 20, 1, nil, Refresh)
+	if extraLayout then extraLayout() end
+
+	StzxUI:AddHeader(page, tab .. " health", nil, tab)
+	Under()
 	StzxUI:AddDropdown(page, owner, "healthText", "Health text", nil, HEALTH_TEXTS, Refresh)
-	StzxUI:AddDropdown(page, owner, "healthColour", "Health bar colour", nil, COLOURS, Refresh)
-	StzxUI:AddCheckbox(page, owner, "showDebuffs", "Show debuffs", nil, Refresh)
-	StzxUI:AddCheckbox(page, owner, "onlyDispellable", "Only debuffs I can remove",
-		"Shows only the debuffs your class can dispel (magic, curse, poison, disease).", Refresh)
-	StzxUI:AddSlider(page, owner, "maxDebuffs", "Debuffs shown", nil, 1, 6, 1, nil, Refresh)
-	StzxUI:AddSlider(page, owner, "debuffSize", "Debuff size", nil, 10, 32, 1, nil, Refresh)
-	StzxUI:AddCheckbox(page, owner, "rangeFade", "Fade members out of range",
-		"Members too far away to heal (about 40 yards) are faded.", Refresh)
-	StzxUI:AddCheckbox(page, owner, "healPrediction", "Show incoming heals and shields",
-		"A light green bar after the health for heals on their way (from when a heal starts casting), "
-		.. "and a white one for shields such as Power Word: Shield.", Refresh)
-	StzxUI:AddCheckbox(page, owner, "dispelBorder", "Glow when I can remove a debuff",
-		"The member's edge lights up in the debuff's colour (blue magic, purple curse, green poison, "
-		.. "brown disease) when it's one your class can remove. Works in fights.", Refresh)
+	StzxUI:AddDropdown(page, owner, "healthColour", "Health colour", nil, COLOURS, Refresh)
+	StzxUI:AddCheckbox(page, owner, "healPrediction", "Incoming heals",
+		"Green for heals on the way (from cast start), white for absorbs like Power Word: Shield.", Refresh)
+	StzxUI:AddCheckbox(page, owner, "rangeFade", "Range fade",
+		"Fade members out of healing range (about 40 yd).", Refresh)
+
+	StzxUI:AddHeader(page, tab .. " debuffs", nil, tab)
+	Under()
+	local debuffs = StzxUI:AddCombo(page, owner, "debuffs", "Debuffs",
+		"All, only ones you can dispel, or none. Dispellable: Magic, Curse, Poison or Disease your class removes.",
+		DEBUFFS, Refresh)
+	StzxUI:Sub(page, debuffs, function(value) return value ~= "NONE" end)
+	StzxUI:AddSlider(page, owner, "maxDebuffs", "Max debuffs", nil, 1, 6, 1, nil, Refresh)
+	StzxUI:AddSlider(page, owner, "debuffSize", "Icon size", nil, 10, 32, 1, nil, Refresh)
+	StzxUI:EndSub(page)
+	StzxUI:AddCheckbox(page, owner, "dispelBorder", "Dispel glow",
+		"The frame's edge glows in the debuff's colour when your class can remove it. Works in combat.", Refresh)
 end
 
 function GroupFrames:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Party & Raid")
-	StzxUI:AddCheckbox(page, self, "hideBlizzard", "Hide Blizzard's party and raid frames",
-		"Bringing them back needs a reload.", function(value)
+	local page = StzxUI:AddSettingsPage("Party & Raid", "Party and raid frames with heal prediction, dispel glow and click-casting.")
+	StzxUI:AddHeader(page, "Party and raid frames", nil, "General")
+	StzxUI:AddCheckbox(page, self, "hideBlizzard", "Hide Blizzard frames",
+		"Hide Blizzard's party and raid frames. Turning this off needs a reload.", function(value)
 			if value then self:HideBlizzard() else NeedsReload() end
 		end)
-	StzxUI:AddButton(page, "Place the frames", "Move mode",
-		function() StzxUI:EnterMoveMode() end, "Party and raid each have a box you can drag.")
+	StzxUI:AddButton(page, "Positions", "Move mode",
+		function() StzxUI:EnterMoveMode() end, "Party and raid each have a box to drag.")
 	StzxUI:AddButton(page, "Test frames", "Show / hide",
 		function() StzxUI:ToggleTestMode() end,
-		"Pretend party and raid members, drawn with your current settings, so you can see and place the "
-		.. "frames without a group. Also on the move mode toolbar and /stzx test. Hidden when combat starts.")
+		"Fake party and raid members to preview and place the frames solo. Also /stzx test. Hides in combat.")
 
 	local party = { name = "GroupParty", db = self.db.party, defaults = PARTY_DEFAULTS }
-	StzxUI:AddHeader(page, "Party")
-	StzxUI:AddCheckbox(page, party, "enabled", "Show StzxUI party frames", nil, NeedsReload)
-	StzxUI:AddDropdown(page, party, "look", "Party look",
-		"Classic: the party frames below. Flanks: your party two either side of the HUD, with a big percent and "
-		.. "a thin bar each; click to target, and click-casting works on them. Flanks needs a HUD style "
-		.. "(Unit Frames > Frame style); without one, the classic frames show. Applies after a reload.",
-		{ { "CLASSIC", "Classic frames" }, { "FLANKS", "Flanks: beside the HUD" } }, NeedsReload)
-	StzxUI:AddCheckbox(page, party, "showPlayer", "Include yourself", nil, Refresh)
-	StzxUI:AddCheckbox(page, party, "showSolo", "Show even when not in a group",
-		"Handy for setting things up. Needs a reload.", NeedsReload)
-	StzxUI:AddDropdown(page, party, "growth", "Grow", "Which way new members are added.",
-		{ { "DOWN", "Down" }, { "UP", "Up" }, { "RIGHT", "Right" }, { "LEFT", "Left" } }, Refresh)
-	AddCommonOptions(page, party)
+	StzxUI:AddHeader(page, "Party frames", nil, "Party")
+	local partyOn = StzxUI:AddCheckbox(page, party, "enabled", "Enable", "StzxUI's party frames. Needs a reload.",
+		NeedsReload)
+	StzxUI:Sub(page, partyOn)
+	local look = StzxUI:AddDropdown(page, party, "look", "Look",
+		"Classic frames, or Flanks beside the HUD. Flanks puts two members either side with a big % and a thin "
+		.. "bar; click-casting works. It needs a HUD style, otherwise the classic frames show. Needs a reload.",
+		{ { "CLASSIC", "Classic frames" }, { "FLANKS", "Flanks (beside the HUD)" } }, NeedsReload)
+	local classic = function(value) return value ~= "FLANKS" end
+	StzxUI:Sub(page, look, classic)
+	StzxUI:AddCheckbox(page, party, "showPlayer", "Show yourself", "Include your own frame.", Refresh)
+	StzxUI:AddCheckbox(page, party, "showSolo", "Show when solo",
+		"Show the party frames outside a group, handy for setup. Needs a reload.", NeedsReload)
+	AddCommonOptions(page, party, "Party", { { partyOn }, { look, classic } }, function()
+		StzxUI:AddDropdown(page, party, "growth", "Growth", "Direction new members are added.",
+			{ { "DOWN", "Down" }, { "UP", "Up" }, { "RIGHT", "Right" }, { "LEFT", "Left" } }, Refresh)
+	end)
 
 	local raid = { name = "GroupRaid", db = self.db.raid, defaults = RAID_DEFAULTS }
-	StzxUI:AddHeader(page, "Raid")
-	StzxUI:AddCheckbox(page, raid, "enabled", "Show StzxUI raid frames", nil, NeedsReload)
-	StzxUI:AddCheckbox(page, raid, "groupsAcross", "Groups side by side",
-		"On: each group is a column. Off: each group is a row.", Refresh)
-	AddCommonOptions(page, raid)
+	StzxUI:AddHeader(page, "Raid frames", nil, "Raid")
+	local raidOn = StzxUI:AddCheckbox(page, raid, "enabled", "Enable", "StzxUI's raid frames. Needs a reload.",
+		NeedsReload)
+	StzxUI:Sub(page, raidOn)
+	StzxUI:AddCheckbox(page, raid, "groupsAcross", "Group columns",
+		"Each group in its own column. Off: one row per group.", Refresh)
+	AddCommonOptions(page, raid, "Raid", { { raidOn } })
 
 	-- The spells to choose from: your helpful spells, plus whatever is set
 	-- already (a spell set on another character).
@@ -198,16 +224,15 @@ function GroupFrames:OnInitialize()
 
 	ns.clickCastDB = self.db.clickCast
 	local click = { name = "GroupClick", db = self.db.clickCast, defaults = CLICK_DEFAULTS }
-	StzxUI:AddHeader(page, "Click-casting",
-		"Pick a spell for a click and it's cast on the party or raid member you click, in fights too. "
-		.. "Plain left-click still targets and plain right-click opens the menu. Spells come from your spellbook. "
-		.. "To cast with your action bar keys on whoever is under the mouse, see Blizzard's Options > Combat "
-		.. "(Mouseover Cast).")
-	for _, slot in ipairs(CLICK_SLOTS) do
+	for i, slot in ipairs(CLICK_SLOTS) do
+		if slot.card then
+			StzxUI:AddHeader(page, slot.card, i == 1 and ("Cast a spell on the party or raid member you click, in combat "
+				.. "too. Plain left-click targets, right-click opens the menu. For mouseover casting with your keys, "
+				.. "use Options > Combat > Mouseover Cast.") or nil, "Click-casting")
+		end
 		StzxUI:AddDropdown(page, click, slot.key, slot.label, nil, SpellChoices(self.db.clickCast, slot.key),
 			function() ns.RefreshClickCast() end)
 	end
-
 end
 
 ---------------------------------------------------------------------------

@@ -30,7 +30,7 @@ local Skins = StzxUI:NewModule("Skins", ADDON_NAME, {
 	skip = {},           -- window name -> true: keep Blizzard's look
 }, {
 	title = "Skins",
-	description = "Blizzard's windows in StzxUI's look: dark, flat, with a thin accent edge.",
+	description = "Blizzard's windows, buffs and quest text in StzxUI's dark, flat look.",
 })
 
 -- Blizzard's windows, by their global names. Not every one exists on
@@ -143,35 +143,43 @@ local function ApplyLook()
 end
 
 function Skins:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Skins")
-	StzxUI:AddHeader(page, "Blizzard's windows",
-		"Character, spells, social, quests, merchants, mail, bank, auction house, professions, the game menu and more.")
-	StzxUI:AddDropdown(page, self, "level", "How much to restyle",
-		"Full: panels, bars, checkboxes and list rows inside windows too. Frames only: the window, its tabs and "
-		.. "buttons. Items, spells and talents are never touched. Changes apply after a reload.",
+	local page = StzxUI:AddSettingsPage("Skins", "Blizzard's windows, buffs, dialogue and other addons in StzxUI's look.")
+	StzxUI:AddHeader(page, "Blizzard windows",
+		"Character, spellbook, social, quests, merchants, mail, bank, auction house, professions, game menu and more.",
+		"Windows")
+	StzxUI:AddDropdown(page, self, "level", "Restyle",
+		"Full: also panels, bars, checkboxes and list rows. Frames only: the window, tabs and buttons. Items, "
+		.. "spells and talents are never touched. Needs a reload.",
 		{ { "FULL", "Full" }, { "FRAMES", "Frames only" } },
 		function() StzxUI:AskReload("The new restyle level applies after a reload.") end)
 	StzxUI:AddAccentChoice(page, "SkinsAccent") -- the same choice as on the General page
 	StzxUI:AddDropdown(page, self, "colour", "Edge colour",
-		"The thin edge and accent lines round skinned windows (and the tooltip). \"StzxUI accent colour\" "
-		.. "follows the Accent colour above.",
-		{ { "ACCENT", "StzxUI accent colour" }, { "CLASS", "My class colour" }, { "BLACK", "Black" } }, ApplyLook)
-	StzxUI:AddSlider(page, self, "opacity", "Window background", "How solid the dark background is.",
+		"The thin edge on skinned windows and tooltips.",
+		{ { "ACCENT", "StzxUI accent" }, { "CLASS", "Class colour" }, { "BLACK", "Black" } }, ApplyLook)
+	StzxUI:AddSlider(page, self, "opacity", "Background", "Window background opacity.",
 		60, 100, 2, function(value) return ("%d%%"):format(value) end, ApplyLook)
-	StzxUI:AddCheckbox(page, self, "controls", "Flatten buttons and scrollbars inside windows",
-		"Changes apply after a reload.", function() StzxUI:AskReload("Buttons and scrollbars change after a reload.") end)
-	StzxUI:AddCheckbox(page, self, "auras", "Blizzard's buffs and Cooldown Manager in StzxUI's look",
-		"Your buffs and debuffs by the minimap and the Cooldown Manager's icons and bars: square icons with a thin "
-		.. "edge, flat bars. These are Blizzard's own, so they keep working in fights (the game refuses addons "
-		.. "auras then). Turning it off needs a reload.",
+	StzxUI:AddCheckbox(page, self, "controls", "Flat controls",
+		"Flatten buttons and scrollbars inside windows. Needs a reload.",
+		function() StzxUI:AskReload("Buttons and scrollbars change after a reload.") end)
+	StzxUI:AddCheckbox(page, self, "auras", "Buffs and Cooldown Manager",
+		"Square icons and flat bars on Blizzard's buff frame and Cooldown Manager; they keep working in combat. "
+		.. "Turning this off needs a reload.",
 		function(value)
 			if value then Skins.SkinBlizzardAuras() else StzxUI:AskReload("Blizzard's buff look comes back after a reload.") end
 		end)
-	StzxUI:AddDropdown(page, self, "textColour", "Dialogue text colour",
-		"Quest, gossip, book and letter text. Blizzard's own is dark brown, made for its parchment: hard to read on black. "
-		.. "Going back to Blizzard's needs a reload.",
-		{ { "WHITE", "White" }, { "LIGHT", "Light grey" }, { "ACCENT", "StzxUI blue (accent colour)" },
-			{ "BLIZZARD", "Blizzard's own" } },
+	local function Other(on)
+		if on then Skins.SkinOtherAddons() else StzxUI:AskReload("Their own look comes back after a reload.") end
+	end
+	StzxUI:AddCheckbox(page, self, "tracker", "Quest tracker",
+		"Blizzard's objective tracker: a dark header strip with an accent line instead of gold art. Off needs a reload.",
+		Other)
+
+	StzxUI:AddHeader(page, "Quest and gossip text",
+		"Blizzard's dark brown text is made for parchment and hard to read on dark windows.", "Dialogue")
+	StzxUI:AddDropdown(page, self, "textColour", "Text colour",
+		"Quest, gossip, book and letter text. Back to Blizzard's needs a reload.",
+		{ { "WHITE", "White" }, { "LIGHT", "Light grey" }, { "ACCENT", "StzxUI accent" },
+			{ "BLIZZARD", "Blizzard default" } },
 		function(value)
 			if value == "BLIZZARD" then
 				StzxUI:AskReload("Blizzard's dialogue colours come back after a reload.")
@@ -179,28 +187,21 @@ function Skins:OnInitialize()
 				Skins.LightText()
 			end
 		end)
-	StzxUI:AddSlider(page, self, "textSize", "Dialogue text size",
-		"Quest, gossip, book and letter text (Blizzard's is about 13). Titles are 3 bigger.",
-		11, 22, 1, nil, function() Skins.LightText() end)
-	StzxUI:AddHeader(page, "Other addons")
-	StzxUI:AddCheckbox(page, self, "zygor", "Zygor Guides in StzxUI's colours",
-		"Zygor's window edge and background in StzxUI's colours. Looks best with Zygor's \"Stealth\" style. Off needs a reload.",
+	StzxUI:AddSlider(page, self, "textSize", "Text size",
+		"Blizzard's is about 13; titles are 3 larger.", 11, 22, 1, nil, function() Skins.LightText() end)
+
+	StzxUI:AddHeader(page, "Other addons", "Turning one off needs a reload.", "Addons")
+	StzxUI:AddCheckbox(page, self, "zygor", "Zygor Guides",
+		"Zygor's frame and background in StzxUI colours. Best with Zygor's Stealth style.",
 		function(on)
 			if on then WatchZygor() else StzxUI:AskReload("Zygor's own colours come back after a reload.") end
 		end)
-	local function Other(on)
-		if on then Skins.SkinOtherAddons() else StzxUI:AskReload("Their own look comes back after a reload.") end
-	end
-	StzxUI:AddCheckbox(page, self, "questie", "Questie in StzxUI's look",
-		"Questie's settings and My Journey windows like Blizzard's skinned windows; its quest tracker's backdrop flat "
-		.. "with a thin edge (Questie's own backdrop and border options still decide whether they show). Off needs a reload.",
+	StzxUI:AddCheckbox(page, self, "questie", "Questie",
+		"Questie's windows in StzxUI's look. Its tracker gets a flat backdrop; Questie's own backdrop options "
+		.. "still apply.", Other)
+	StzxUI:AddCheckbox(page, self, "dbm", "DBM",
+		"DBM's options skinned; timer bars get a thin edge and square icons (bar texture and colours stay in DBM).",
 		Other)
-	StzxUI:AddCheckbox(page, self, "dbm", "DBM in StzxUI's look",
-		"DBM's options window like Blizzard's skinned windows; its timer bars get a thin black edge and square icons "
-		.. "(pick the bar texture and colours in DBM). Off needs a reload.", Other)
-	StzxUI:AddHeader(page, "Quest tracker")
-	StzxUI:AddCheckbox(page, self, "tracker", "Blizzard's quest tracker in StzxUI's look",
-		"Its gold header art goes; headers get a dark strip with an accent line. Off needs a reload.", Other)
 end
 
 -- Light text: Blizzard's dark "parchment" fonts made light, and quest text

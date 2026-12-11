@@ -73,7 +73,7 @@ local UnitFrames = StzxUI:NewModule("UnitFrames", ADDON_NAME, {
 	pet = SMALL_DEFAULTS,
 }, {
 	title = "Unit Frames",
-	description = "StzxUI's player, target, focus, target-of-target and pet frames, with cast bars.",
+	description = "Player, target, focus, target of target and pet frames with cast bars, or a HUD.",
 })
 ns.module = UnitFrames
 
@@ -85,9 +85,9 @@ local PORTRAITS = {
 	{ "NONE", "None" },
 }
 local HEALTH_TEXTS = {
-	{ "BOTH", "Number and percent (530 | 76%)" },
-	{ "NUMBER", "Number (530)" },
-	{ "PERCENT", "Percent (76%)" },
+	{ "BOTH", "Number and %" },
+	{ "NUMBER", "Number" },
+	{ "PERCENT", "Percent" },
 	{ "NONE", "None" },
 }
 
@@ -122,21 +122,42 @@ end
 -- Settings page
 ---------------------------------------------------------------------------
 
+-- Auras: one pick over the frame's showDebuffs / showBuffs / onlyMine
+-- switches (what's saved doesn't change). Target and focus can also show
+-- only your own debuffs.
+local AURAS = {
+	{ "ALL", "Buffs and debuffs", apply = { showDebuffs = true, showBuffs = true } },
+	{ "DEBUFFS", "Debuffs only", apply = { showDebuffs = true, showBuffs = false } },
+	{ "BUFFS", "Buffs only", apply = { showDebuffs = false, showBuffs = true } },
+	{ "NONE", "None", apply = { showDebuffs = false, showBuffs = false } },
+}
+local AURAS_MINE = {
+	{ "ALL", "Buffs and debuffs", apply = { showDebuffs = true, showBuffs = true, onlyMine = false } },
+	{ "MINEBUFFS", "Buffs and my debuffs", apply = { showDebuffs = true, showBuffs = true, onlyMine = true } },
+	{ "DEBUFFS", "Debuffs only", apply = { showDebuffs = true, showBuffs = false, onlyMine = false } },
+	{ "MINE", "My debuffs only", apply = { showDebuffs = true, showBuffs = false, onlyMine = true } },
+	{ "BUFFS", "Buffs only", apply = { showDebuffs = false, showBuffs = true } },
+	{ "NONE", "None", apply = { showDebuffs = false, showBuffs = false } },
+}
+local SHORT = { targettarget = "ToT" } -- section tab names
+
 local function AddFrameOptions(page, spec)
 	local unit, title = spec.unit, spec.title
 	-- A small "owner" so the settings helpers write into db.player / db.target ...
 	local owner = { name = "UnitFrames" .. spec.key, db = UnitFrames.db[unit],
 		defaults = spec.small and SMALL_DEFAULTS or FRAME_DEFAULTS }
-	StzxUI:AddHeader(page, title .. " frame")
-	StzxUI:AddCheckbox(page, owner, "enabled", "Show the " .. title:lower() .. " frame",
-		"Turning a frame on or off applies after a reload.",
+	StzxUI:AddHeader(page, title .. " frame",
+		HUD_UNITS[unit] and "Replaced by the HUD while a HUD style is picked." or nil, SHORT[unit] or title)
+	local enabled = StzxUI:AddCheckbox(page, owner, "enabled", "Enable",
+		"Show StzxUI's " .. title:lower() .. " frame. Needs a reload.",
 		function() StzxUI:AskReload(("The %s frame changes after a reload."):format(title:lower())) end)
-	StzxUI:AddSlider(page, owner, "width", "Length",
-		"How wide the frame is. In move mode, Ctrl + mouse wheel does the same. (Not in combat.)",
+	StzxUI:Sub(page, enabled)
+	StzxUI:AddSlider(page, owner, "width", "Width",
+		"Frame width. Ctrl + mouse wheel in move mode does the same (not in combat).",
 		spec.small and 80 or 140, spec.small and 240 or 400, 5, function(value) return ("%d px"):format(value) end,
 		function(value) ns.ApplyWidth(unit, value) end)
 	StzxUI:AddDropdown(page, owner, "portrait", "Portrait",
-		"Round class icon or the character's face. With the JiberishUI Icons addon installed, its styles are listed too. NPCs always show their face.",
+		"Class icon, 3D portrait or none. JiberishUI Icons styles show here if installed. NPCs always show their face.",
 		function()
 			local list = {}
 			for _, choice in ipairs(PORTRAITS) do table.insert(list, choice) end
@@ -144,92 +165,92 @@ local function AddFrameOptions(page, spec)
 			return list
 		end, RefreshAll)
 	StzxUI:AddDropdown(page, owner, "healthText", "Health text",
-		"What the health bar shows.", HEALTH_TEXTS, RefreshAll)
-	StzxUI:AddCheckbox(page, owner, "powerText", "Show power numbers",
-		"Mana, rage or energy as current / maximum.", RefreshAll)
+		"Number, percent, both or none.", HEALTH_TEXTS, RefreshAll)
+	StzxUI:AddCheckbox(page, owner, "powerText", "Power text",
+		"Mana, rage or energy as current / max.", RefreshAll)
 	if spec.cast then
-		StzxUI:AddCheckbox(page, owner, "castBar", "Show the " .. title:lower() .. " cast bar",
-			"A separate bar you can move on its own in move mode.", RefreshAll)
+		StzxUI:AddCheckbox(page, owner, "castBar", "Cast bar",
+			"A separate cast bar. Place it in move mode.", RefreshAll)
 	end
-	StzxUI:AddCheckbox(page, owner, "showDebuffs", "Show debuffs",
-		"Small debuff icons, bordered by type: blue magic, purple curse, brown disease, green poison.", RefreshAll)
 	if unit == "target" or unit == "focus" then
-		StzxUI:AddCheckbox(page, owner, "threat", "Show my threat",
-			"Your threat on this enemy as a % in a small box at the top of the frame, coloured like Blizzard's: "
-			.. "grey safe, yellow close to pulling, orange pulled, red tanking. (For a tank: how far ahead of "
-			.. "the next person.) If the game makes threat secret in a fight, the % still shows but the box "
-			.. "stays plain (red while you're tanking).", RefreshAll)
+		StzxUI:AddCheckbox(page, owner, "threat", "Threat",
+			"Your threat % in a box on the frame: grey safe, yellow near aggro, orange pulled, red tanking. "
+			.. "Tanks see their lead over the next player. If threat is secret in a fight, the % shows uncoloured.",
+			RefreshAll)
 		if unit == "target" then
-			StzxUI:AddCheckbox(page, owner, "comboPoints", "Show my combo points",
-				"Five pips under the target frame, the fifth red: full means time for a finisher. "
-				.. "For rogues, and druids in cat form, on targets you can attack.", RefreshAll)
+			StzxUI:AddCheckbox(page, owner, "comboPoints", "Combo points",
+				"Five pips under the frame; the fifth is red. Rogues and cat-form druids.", RefreshAll)
 		end
-		StzxUI:AddCheckbox(page, owner, "onlyMine", "Only my debuffs",
-			"Only debuffs you put on the target, e.g. to watch your own DoTs.", RefreshAll)
 	end
-	StzxUI:AddCheckbox(page, owner, "showBuffs", "Show buffs",
-		"Small buff icons after the debuffs. Hover an icon for its tooltip.", RefreshAll)
-	StzxUI:AddSlider(page, owner, "auraSize", "Buff and debuff size",
-		"Icon size.", 16, 36, 2, function(value) return ("%d px"):format(value) end, RefreshAll)
-	StzxUI:AddSlider(page, owner, "auraSpacing", "Space between icons",
-		nil, 0, 6, 1, function(value) return ("%d px"):format(value) end, RefreshAll)
-	StzxUI:AddDropdown(page, owner, "auraPosition", "Buffs and debuffs go",
+	local auras = StzxUI:AddCombo(page, owner, "auras", "Auras",
+		"Which buffs and debuffs to show. Debuffs are bordered by type: blue Magic, purple Curse, "
+		.. "brown Disease, green Poison.",
+		(unit == "target" or unit == "focus") and AURAS_MINE or AURAS, RefreshAll)
+	StzxUI:Sub(page, auras, function(value) return value ~= "NONE" end)
+	StzxUI:AddSlider(page, owner, "auraSize", "Icon size",
+		"Buff and debuff icon size.", 16, 36, 2, function(value) return ("%d px"):format(value) end, RefreshAll)
+	StzxUI:AddSlider(page, owner, "auraSpacing", "Icon spacing",
+		"Gap between icons.", 0, 6, 1, function(value) return ("%d px"):format(value) end, RefreshAll)
+	StzxUI:AddDropdown(page, owner, "auraPosition", "Position",
 		"Above or below the frame.", { { "ABOVE", "Above the frame" }, { "BELOW", "Below the frame" } }, RefreshAll)
+	StzxUI:EndSub(page)
+	StzxUI:EndSub(page)
 end
 
--- The HUD styles' own options (live, except the style itself).
-local function AddHUDOptions(page)
+-- The HUD styles' own options (live, except the style itself). Shown only
+-- while a HUD style is picked.
+local function AddHUDOptions(page, styleSetting)
 	local owner = { name = "UnitFramesHUD", db = UnitFrames.db.hud, defaults = HUD.DEFAULTS }
 	local function Relayout() HUD.Layout() end
-	StzxUI:AddHeader(page, "HUD styles (Arcs, Brackets, Slab, Hairline)",
-		"These apply while Frame style is set to a HUD style.")
-	StzxUI:AddDropdown(page, owner, "weight", "Weight", "How thick the arcs and bars are.", HUD.WEIGHTS, Relayout)
-	StzxUI:AddSlider(page, owner, "spread", "Distance from the middle",
-		"How far each side sits from the HUD's middle: wider for a far camera, closer for a near one. "
-		.. "In move mode, Ctrl + mouse wheel on the HUD does the same.",
+	StzxUI:AddHeader(page, "HUD",
+		"Bars and numbers around your character. Pick a HUD style under General to set it up.", "HUD")
+	StzxUI:Sub(page, styleSetting, function(value) return value ~= "CLASSIC" end)
+	StzxUI:AddDropdown(page, owner, "weight", "Weight", "Thickness of the arcs and bars.", HUD.WEIGHTS, Relayout)
+	StzxUI:AddSlider(page, owner, "spread", "Spread",
+		"Distance between the two sides. Ctrl + mouse wheel on the HUD in move mode does the same.",
 		60, 400, 5, function(value) return ("%d px"):format(value) end, Relayout)
-	StzxUI:AddSlider(page, owner, "height", "Height (Arcs, Brackets)", "How tall the arcs and upright bars are.",
+	StzxUI:AddSlider(page, owner, "height", "Height", "Arc and bracket height.",
 		120, 420, 10, function(value) return ("%d px"):format(value) end, Relayout)
-	StzxUI:AddSlider(page, owner, "gap", "Space before the numbers", "Between each bar and its numbers.",
+	StzxUI:AddSlider(page, owner, "gap", "Text gap", "Space between each bar and its numbers.",
 		0, 60, 1, function(value) return ("%d px"):format(value) end, Relayout)
 	StzxUI:AddCheckbox(page, owner, "showPower", "Power bar",
 		"Your mana, rage or energy beside your health.", Relayout)
-	StzxUI:AddCheckbox(page, owner, "showTarget", "Target",
-		"Your target on the right, in red, yellow or green (players in their class colour).", RefreshAll)
-	StzxUI:AddCheckbox(page, owner, "classColour", "Class-coloured health",
-		"Your health in your class colour (white when it would look too like your power colour). Off: white.",
-		RefreshAll)
+	StzxUI:AddCheckbox(page, owner, "classColour", "Class colour",
+		"Health in your class colour (white if it clashes with your power colour).", RefreshAll)
 	StzxUI:AddCheckbox(page, owner, "healPrediction", "Incoming heals",
-		"While a heal is on its way, a soft green stretch past the health and +340 by the percent. "
-		.. "In a fight the game may hide the amount: Brackets and Slab still show the stretch, Arcs hides it then.",
+		"A green stretch and +amount for heals on the way. Arcs hide it when the game keeps the amount secret.",
 		RefreshAll)
-	StzxUI:AddCheckbox(page, owner, "targetAuras", "Target's buffs and debuffs",
-		"Under the target's side, using the target frame's aura settings below (size, only mine, buffs, debuffs).",
-		RefreshAll)
-	StzxUI:AddCheckbox(page, owner, "clickable", "Click the HUD",
-		"Left-click your name or numbers to target, right-click for the menu. Off: clicks go through to the "
-		.. "world (the HUD sits round your character). (Applies out of combat.)", function() HUD.ApplyClicks() end)
+	StzxUI:AddCheckbox(page, owner, "clickable", "Clickable",
+		"Click your name or numbers to target, right-click for the menu. Off: clicks go through to the world.",
+		function() HUD.ApplyClicks() end)
+	local target = StzxUI:AddCheckbox(page, owner, "showTarget", "Target",
+		"Your target on the right, in reaction or class colour.", RefreshAll)
+	StzxUI:Sub(page, target)
+	StzxUI:AddCheckbox(page, owner, "targetAuras", "Target auras",
+		"Your target's buffs and debuffs under its side, using the Target tab's aura settings.", RefreshAll)
+	StzxUI:EndSub(page)
+	StzxUI:EndSub(page)
 end
 
 function UnitFrames:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Unit Frames")
-	StzxUI:AddHeader(page, "All frames")
-	StzxUI:AddCheckbox(page, self, "hideBlizzard", "Hide Blizzard's player and target frames",
-		"Hides the game's own frames where StzxUI shows its own. Bringing them back needs a reload.",
+	local page = StzxUI:AddSettingsPage("Unit Frames", "Player, target, focus, target of target and pet frames, or a HUD.")
+	StzxUI:AddHeader(page, "Frames", nil, "General")
+	local style = StzxUI:AddDropdown(page, self, "hudStyle", "Frame style",
+		"Classic frames, or a HUD around your character: Arcs, Brackets, Slab or Hairline. "
+		.. "Focus, target of target, pet and cast bars stay either way. Needs a reload.",
+		HUD.STYLES, function() StzxUI:AskReload("The new frame style shows after a reload.") end)
+	StzxUI:AddDropdown(page, self, "healthColour", "Health colour",
+		"Class colour for players and reaction colour for NPCs, or always green.",
+		{ { "CLASS", "Class and reaction" }, { "GREEN", "Green" } }, RefreshAll)
+	StzxUI:AddCheckbox(page, self, "hideBlizzard", "Hide Blizzard frames",
+		"Hide Blizzard's frames where StzxUI shows its own. Turning this off needs a reload.",
 		function(value)
 			if not value then StzxUI:AskReload("Blizzard's frames come back after a reload.") end
 			if value then UnitFrames:HideBlizzard() end
 		end)
-	StzxUI:AddDropdown(page, self, "healthColour", "Health bar colour",
-		"Class colour for players and friendly/neutral/hostile colours for others, or always green.",
-		{ { "CLASS", "Class and reaction" }, { "GREEN", "Green" } }, RefreshAll)
-	StzxUI:AddDropdown(page, self, "hudStyle", "Frame style",
-		"Classic: StzxUI's player and target frames. Arcs, Brackets, Slab and Hairline: a HUD for you and your "
-		.. "target instead (focus, target of target, pet and the cast bars stay). Applies after a reload.",
-		HUD.STYLES, function() StzxUI:AskReload("The new frame style shows after a reload.") end)
-	StzxUI:AddButton(page, "Place the frames", "Move mode",
+	StzxUI:AddButton(page, "Positions", "Move mode",
 		function() StzxUI:EnterMoveMode() end, "Drag, resize (mouse wheel) and line up the frames.")
-	AddHUDOptions(page)
+	AddHUDOptions(page, style)
 	for _, spec in ipairs(SPECS) do AddFrameOptions(page, spec) end
 end
 

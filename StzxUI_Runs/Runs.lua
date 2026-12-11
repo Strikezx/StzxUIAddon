@@ -28,7 +28,7 @@ local Runs = StzxUI:NewModule("Runs", ADDON_NAME, {
 	keep = 50,          -- runs kept in the history
 }, {
 	title = "Runs",
-	description = "Dungeon and raid run history: time, XP, gold, bosses, deaths and loot.",
+	description = "Dungeon and raid history: time, XP, gold, bosses, deaths and loot.",
 })
 ns.Runs = Runs
 
@@ -223,18 +223,21 @@ end
 ---------------------------------------------------------------------------
 
 function Runs:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Runs")
-	StzxUI:AddCheckbox(page, self, "track", "Keep a history of my dungeon runs",
-		"Time, XP, gold, bosses, deaths and loot for each run. Loot counts what you pick up yourself "
-		.. "(the game keeps loot rolls secret inside instances).",
+	local page = StzxUI:AddSettingsPage("Runs", "Dungeon and raid run history: time, XP, gold, bosses, deaths and loot.")
+	StzxUI:AddHeader(page, "Run history", nil, "Runs")
+	local track = StzxUI:AddCheckbox(page, self, "track", "Track dungeons",
+		"Save time, XP, gold, bosses, deaths and loot for each run. Loot counts only what you pick up (rolls are "
+		.. "secret in instances).",
 		function(on) if on then self:CheckZone() end end)
-	StzxUI:AddCheckbox(page, self, "raids", "Raids too", nil)
-	StzxUI:AddCheckbox(page, self, "showTimer", "Show a run timer while inside",
-		"A small readout you can move in move mode.", function() self:Refresh() end)
-	StzxUI:AddSlider(page, self, "keep", "Runs to keep", "Older runs drop off the end.", 10, 100, 10)
-	StzxUI:AddButton(page, "Run history", "Open", function() ns.OpenWindow() end,
-		"Your recent runs. /stzx runs does the same.")
-	StzxUI:AddButton(page, "Clear the history", "Clear", function()
+	StzxUI:Sub(page, track)
+	StzxUI:AddCheckbox(page, self, "raids", "Track raids", "Save raid runs too.")
+	StzxUI:AddCheckbox(page, self, "showTimer", "Run timer",
+		"A timer while inside. Place it in move mode.", function() self:Refresh() end)
+	StzxUI:AddSlider(page, self, "keep", "Runs kept", "Oldest runs drop off first.", 10, 100, 10)
+	StzxUI:EndSub(page)
+	StzxUI:AddButton(page, "History", "Open", function() ns.OpenWindow() end,
+		"Your recent runs. Same as /stzx runs.")
+	StzxUI:AddButton(page, "Clear history", "Clear", function()
 		StzxUI:ShowDialog({
 			title = "Clear run history",
 			text = "Forget every saved run for this character?",
@@ -245,7 +248,7 @@ function Runs:OnInitialize()
 				return true
 			end,
 		})
-	end)
+	end, "Forget every saved run for this character.")
 end
 
 function Runs:OnEnable()

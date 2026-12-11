@@ -40,7 +40,7 @@ local ActionBars = StzxUI:NewModule("ActionBars", ADDON_NAME, {
 	borderColour = "BLACK", -- the 1-pixel edge round each button: BLACK or ACCENT
 }, {
 	title = "Action Bars",
-	description = "Restyles Blizzard's action bars: square icons, StzxUI colours, tidy text. Edit Mode still places them.",
+	description = "Restyled action bars: square icons, StzxUI colours, tidy text. Edit Mode places them.",
 })
 
 local styled = {}   -- button -> true once restyled
@@ -262,29 +262,30 @@ end
 ---------------------------------------------------------------------------
 
 function ActionBars:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Action Bars")
+	local page = StzxUI:AddSettingsPage("Bars, Map & Bags", "Action bar looks, the minimap and its addon buttons, and StzxUI's bags.")
 	local function Refresh() self:Refresh() end
-	StzxUI:AddHeader(page, "Look",
-		"Blizzard's bars restyled. Place them, size them and hide the gryphons in Blizzard's Edit Mode.")
-	StzxUI:AddDropdown(page, self, "borderColour", "Button border",
-		"The thin edge round each button. The accent colour follows StzxUI > General > Accent colour.",
-		{ { "BLACK", "Black" }, { "ACCENT", "StzxUI accent colour" } }, Refresh)
-	StzxUI:AddCheckbox(page, self, "showKeybinds", "Show keybinds", nil, Refresh)
+	StzxUI:AddHeader(page, "Action bars",
+		"Blizzard's bars restyled. Place, size and hide the gryphons in Edit Mode.", "Action Bars")
+	StzxUI:AddDropdown(page, self, "borderColour", "Border",
+		"The thin edge round each button.", { { "BLACK", "Black" }, { "ACCENT", "StzxUI accent" } }, Refresh)
+	local binds = StzxUI:AddCheckbox(page, self, "showKeybinds", "Keybinds", "Show keybind text.", Refresh)
+	StzxUI:Sub(page, binds)
 	StzxUI:AddCheckbox(page, self, "shortKeybinds", "Short keybinds",
-		"\"Mouse Button 4\" shows as M4, \"SHIFT-1\" as S1, \"Num Pad 5\" as N5.", function(on)
+		"Mouse Button 4 as M4, SHIFT-1 as S1, Num Pad 5 as N5.", function(on)
 			self:Refresh()
 			if not on then StzxUI:Say("full keybind names come back after a /reload.") end
 		end)
-	StzxUI:AddCheckbox(page, self, "showMacroNames", "Show macro names", nil, Refresh)
-	StzxUI:AddCheckbox(page, self, "rangeTint", "Red icons when out of range",
-		"Blizzard only turns the keybind red; this tints the whole icon.", Refresh)
+	StzxUI:EndSub(page)
+	StzxUI:AddCheckbox(page, self, "showMacroNames", "Macro names", "Show macro names on buttons.", Refresh)
+	StzxUI:AddCheckbox(page, self, "rangeTint", "Out-of-range tint",
+		"Tint the whole icon red when out of range (Blizzard only reddens the keybind).", Refresh)
 	StzxUI:AddSlider(page, self, "textSize", "Text size",
-		"Keybinds, stack counts and macro names, on a full-size button. Smaller buttons scale it down.",
+		"Keybind, stack and macro text size. Smaller buttons scale it down.",
 		8, 16, 1, nil, Refresh)
-	StzxUI:AddSlider(page, self, "cooldownSize", "Cooldown number size", nil, 10, 24, 1, nil, Refresh)
-	StzxUI:AddButton(page, "Place and size the bars", "Edit Mode", function()
+	StzxUI:AddSlider(page, self, "cooldownSize", "Cooldown text", "Size of the cooldown numbers.", 10, 24, 1, nil, Refresh)
+	StzxUI:AddButton(page, "Positions", "Edit Mode", function()
 		StzxUI:Say("open Edit Mode from the game menu (Esc > Edit Mode). StzxUI move mode opens with it.")
-	end, "Blizzard's Edit Mode places the bars. StzxUI only changes their look.")
+	end, "Edit Mode places and sizes the bars; StzxUI only styles them.")
 end
 
 function ActionBars:OnEnable()

@@ -45,7 +45,7 @@ local FlightTimer = StzxUI:NewModule("FlightTimer", ADDON_NAME, {
 	fade = true,       -- fade in and out instead of popping
 }, {
 	title = "Flight Timer",
-	description = "A bar while you fly: where from, where to, stops on the way, and the time left once StzxUI has learned the route.",
+	description = "A flight bar with start, destination, stops and a countdown once the route is learned.",
 })
 
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
@@ -472,23 +472,24 @@ end
 
 function FlightTimer:OnInitialize()
 	-- Its own page, Travel (Gameplay tab).
-	local page = StzxUI:AddSettingsPage("Travel")
+	local page = StzxUI:AddSettingsPage("Travel", "A flight timer that learns each route.")
 	StzxUI:AddHeader(page, "Flight timer",
-		"A bar while you fly: where you left from, where you're going, the stops on the way and you. "
-		.. "The game doesn't tell addons how long a flight takes, so StzxUI learns each route: the first "
-		.. "time it shows how long you've been flying, after that a countdown. Place it in move mode.")
-	StzxUI:AddCheckbox(page, self, "enabled", "Show the flight timer", nil, Relayout)
+		"A bar while you fly: start, destination and stops. Addons can't see flight times, so StzxUI learns each "
+		.. "route: elapsed time the first trip, a countdown after. Place it in move mode.", "Flight Timer")
+	local on = StzxUI:AddCheckbox(page, self, "enabled", "Enable", "Show the flight bar.", Relayout)
+	StzxUI:Sub(page, on)
 	StzxUI:AddSlider(page, self, "width", "Width", nil, 180, 600, 10,
 		function(value) return ("%d px"):format(value) end, Relayout)
 	StzxUI:AddSlider(page, self, "thickness", "Bar height", nil, 2, 12, 1,
 		function(value) return ("%d px"):format(value) end, Relayout)
-	StzxUI:AddCheckbox(page, self, "showNames", "Show where from and where to", nil, Relayout)
-	StzxUI:AddCheckbox(page, self, "showStops", "Show stops on the way",
-		"A tick for each flight master you pass; the next one is named under the bar.", Relayout)
-	StzxUI:AddCheckbox(page, self, "earlyExit", "A Land button",
-		"Lands at the next flight master on the way. A flight cut short isn't saved as the route's time.", Relayout)
-	StzxUI:AddCheckbox(page, self, "fade", "Fade in and out")
-	StzxUI:AddButton(page, "Learned flight times", "Forget", function()
+	StzxUI:AddCheckbox(page, self, "showNames", "Route names", "Show where you're flying from and to.", Relayout)
+	StzxUI:AddCheckbox(page, self, "showStops", "Stops",
+		"A tick for each flight master on the way; the next one is named under the bar.", Relayout)
+	StzxUI:AddCheckbox(page, self, "earlyExit", "Land button",
+		"Land at the next flight master. A cut-short flight isn't saved as the route's time.", Relayout)
+	StzxUI:AddCheckbox(page, self, "fade", "Fade", "Fade the bar in and out.")
+	StzxUI:EndSub(page)
+	StzxUI:AddButton(page, "Learned times", "Forget", function()
 		StzxUI:ShowDialog({
 			title = "Forget flight times",
 			text = ("Forget the %d learned flight time(s)? Each route is learned again the next time you fly it.")
@@ -496,7 +497,7 @@ function FlightTimer:OnInitialize()
 			accept = "Forget",
 			onAccept = function() DB().routes = {} return true end,
 		})
-	end, "Shared by all your characters. Forget them if a route's time looks wrong.")
+	end, "Shared by all characters. Forget them if a time looks wrong.")
 end
 
 function FlightTimer:OnEnable()

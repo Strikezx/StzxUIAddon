@@ -52,9 +52,8 @@ local Info = StzxUI:NewModule("Info", ADDON_NAME, {
 	barRares = "LEFT",
 	textSize = 13,
 }, {
-	title = "Info & Data Bars",
-	description = "Readouts in a bar across the top of the screen: levelling, hearthstone, coordinates, gold, bags, "
-		.. "durability, FPS, latency and clock.",
+	title = "Info Bar",
+	description = "A bar of readouts across the top: levelling, hearthstone, coordinates, gold, bags, durability, FPS and clock.",
 })
 
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
@@ -755,72 +754,74 @@ local function Refresh()
 end
 Info.Refresh = Refresh
 
-local SIDES = { { "LEFT", "Left" }, { "CENTER", "Centre" }, { "RIGHT", "Right" } }
+-- A readout's on/off switch and its place in the bar as one pick (what's
+-- saved doesn't change): Off, Left, Centre or Right.
+local function Places(show, place)
+	return {
+		{ "OFF", "Off", apply = { [show] = false } },
+		{ "LEFT", "Left", apply = { [show] = true, [place] = "LEFT" } },
+		{ "CENTER", "Centre", apply = { [show] = true, [place] = "CENTER" } },
+		{ "RIGHT", "Right", apply = { [show] = true, [place] = "RIGHT" } },
+	}
+end
+local function IsShown(value) return value ~= "OFF" end
 
 function Info:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Info & Data Bars")
-	StzxUI:AddHeader(page, "Info bar", "A bar across the top of the screen that holds the readouts below.")
-	StzxUI:AddCheckbox(page, self, "topBar", "Show the info bar",
-		"Off: each readout sits on its own; place them in move mode.", Refresh)
-	StzxUI:AddSlider(page, self, "barLength", "Bar length",
-		"How much of the screen's width it covers. Move the bar itself in move mode.", 30, 100, 5,
+	local page = StzxUI:AddSettingsPage("Info Bar", "Readouts across the top of the screen: XP, hearth, gold, bags and more.")
+	StzxUI:AddHeader(page, "Info bar", "A bar across the top of the screen holding the readouts.", "Bar")
+	local showBar = StzxUI:AddCheckbox(page, self, "topBar", "Show bar",
+		"Off: each readout stands alone; place them in move mode.", Refresh)
+	StzxUI:Sub(page, showBar)
+	StzxUI:AddSlider(page, self, "barLength", "Length",
+		"Share of the screen's width it spans. Move the bar in move mode.", 30, 100, 5,
 		function(value) return ("%d%%"):format(value) end, Refresh)
+	StzxUI:EndSub(page)
 	StzxUI:AddSlider(page, self, "textSize", "Text size",
-		"All the readouts, in the bar or on their own.", 9, 24, 1, nil, Refresh)
-	StzxUI:AddHeader(page, "Levelling")
-	StzxUI:AddCheckbox(page, self, "showXP", "Show levelling pace",
-		"Level and progress, XP per hour this session and the time to the next level at that pace. "
-		.. "Hidden at max level. /stzx xp starts the count again.", Refresh)
-	StzxUI:AddDropdown(page, self, "barXP", "Place in the bar", nil, SIDES, Refresh)
-	StzxUI:AddCheckbox(page, self, "xpBar", "XP bar along the info bar",
-		"A thin experience bar just under the info bar, rested XP shown lighter. Hidden at max level.", Refresh)
-	StzxUI:AddHeader(page, "Hearthstone")
-	StzxUI:AddCheckbox(page, self, "showHearth", "Show your hearthstone",
-		"Where it's set, or how long until it's ready (or Astral Recall's, for shamans). Hover for every travel "
-		.. "option this character has: hearthstone, Astral Recall, Teleport: Moonglade, mage teleports and portals, "
-		.. "engineering teleporters.", Refresh)
-	StzxUI:AddCheckbox(page, self, "travelMenu", "Click it for a travel menu",
-		"A small menu of this character's travel options; click one to cast it or use the item. Out of combat only.")
-	StzxUI:AddDropdown(page, self, "barHearth", "Place in the bar", nil, SIDES, Refresh)
-	StzxUI:AddHeader(page, "Coordinates")
-	StzxUI:AddCheckbox(page, self, "showCoords", "Show map coordinates",
-		"Your position on the current map. The game hides it in dungeons and raids.", Refresh)
-	StzxUI:AddDropdown(page, self, "barCoords", "Place in the bar", nil, SIDES, Refresh)
-	StzxUI:AddHeader(page, "Gold")
-	StzxUI:AddCheckbox(page, self, "showGold", "Show your gold",
-		"Hover it for every character's gold, the total and this session's change.", Refresh)
-	StzxUI:AddDropdown(page, self, "barGold", "Place in the bar", nil, SIDES, Refresh)
-	StzxUI:AddHeader(page, "Bags")
-	StzxUI:AddCheckbox(page, self, "showBags", "Show free bag slots",
-		"Yellow at 6 or fewer, red at 2 or fewer. Hover for the reagent bag.", Refresh)
-	StzxUI:AddDropdown(page, self, "barBags", "Place in the bar", nil, SIDES, Refresh)
-	StzxUI:AddHeader(page, "Durability")
-	StzxUI:AddCheckbox(page, self, "showDurability", "Show durability",
-		"Your most worn item: yellow under 50%, red under 25%. Hover for each worn item.", Refresh)
-	StzxUI:AddDropdown(page, self, "barDurability", "Place in the bar", nil, SIDES, Refresh)
-	StzxUI:AddHeader(page, "Layer")
-	StzxUI:AddCheckbox(page, self, "showLayer", "Show which layer you're on",
-		"Busy zones are split into copies (layers). Read from the creatures around you (target or mouse over one); "
-		.. "the number changes when you move to another layer. Showing only: it can't switch layers.", Refresh)
-	StzxUI:AddDropdown(page, self, "barLayer", "Place in the bar", nil, SIDES, Refresh)
-	StzxUI:AddHeader(page, "Rares")
-	StzxUI:AddCheckbox(page, self, "showRares", "Show the rares found in this zone",
-		"How many rares Rare Alerts has found in the zone you're in (green when one was seen in the last 5 minutes). "
-		.. "Hover for the list; click for a menu: click a rare to target it, right-click for a map waypoint. "
-		.. "Needs the Rare Alerts section on.", Refresh)
-	StzxUI:AddDropdown(page, self, "barRares", "Place in the bar", nil, SIDES, Refresh)
-	StzxUI:AddHeader(page, "Stats")
-	StzxUI:AddCheckbox(page, self, "showStats", "Show FPS and latency",
-		"Frame rate and the higher of your home/world latency.", Refresh)
-	StzxUI:AddCheckbox(page, self, "statsClock", "Add the clock",
-		"Shows your computer's time after the latency.", Refresh)
-	StzxUI:AddCheckbox(page, self, "clock24", "24-hour clock",
-		"Off: 2:05 PM. On: 14:05.", Refresh)
-	StzxUI:AddCheckbox(page, self, "memoryTooltip", "Addon memory in its tooltip",
-		"Hover the stats to see which addons use the most memory (not checked during fights).")
-	StzxUI:AddDropdown(page, self, "barStats", "Place in the bar", nil, SIDES, Refresh)
-	StzxUI:AddButton(page, "Place these on screen", "Move mode",
-		function() StzxUI:EnterMoveMode() end, "Opens StzxUI move mode.")
+		"Size of every readout.", 9, 24, 1, nil, Refresh)
+	StzxUI:AddButton(page, "Positions", "Move mode",
+		function() StzxUI:EnterMoveMode() end, "Place the bar and any standalone readouts.")
+
+	StzxUI:AddHeader(page, "Readouts",
+		"Pick Off or where each sits in the bar. With the bar off, any side just turns it on.", "Readouts")
+	local xp = StzxUI:AddCombo(page, self, "xp", "Levelling",
+		"Level, progress, XP/hour this session and time to level. Hidden at max level. /stzx xp resets the count.",
+		Places("showXP", "barXP"), Refresh)
+	StzxUI:Sub(page, xp, IsShown)
+	StzxUI:AddCheckbox(page, self, "xpBar", "XP bar",
+		"A thin XP bar under the info bar, rested XP lighter.", Refresh)
+	StzxUI:EndSub(page)
+	local hearth = StzxUI:AddCombo(page, self, "hearth", "Hearthstone",
+		"Where it's bound or its cooldown (Astral Recall for shamans). Hover for every teleport and portal you have.",
+		Places("showHearth", "barHearth"), Refresh)
+	StzxUI:Sub(page, hearth, IsShown)
+	StzxUI:AddCheckbox(page, self, "travelMenu", "Travel menu",
+		"Click it for a menu of your teleports, portals and hearth items. Out of combat only.")
+	StzxUI:EndSub(page)
+	StzxUI:AddCombo(page, self, "coords", "Coordinates",
+		"Your map position. Hidden in dungeons and raids.", Places("showCoords", "barCoords"), Refresh)
+	StzxUI:AddCombo(page, self, "gold", "Gold",
+		"Hover for every character's gold, the total and this session's change.", Places("showGold", "barGold"), Refresh)
+	StzxUI:AddCombo(page, self, "bags", "Bag space",
+		"Free slots: yellow at 6, red at 2. Hover for the reagent bag.", Places("showBags", "barBags"), Refresh)
+	StzxUI:AddCombo(page, self, "durability", "Durability",
+		"Your most worn item: yellow under 50%, red under 25%. Hover for each item.",
+		Places("showDurability", "barDurability"), Refresh)
+	StzxUI:AddCombo(page, self, "layer", "Layer",
+		"Your server layer, read from creatures you target or mouse over. Display only.",
+		Places("showLayer", "barLayer"), Refresh)
+	StzxUI:AddCombo(page, self, "rares", "Rares",
+		"Rares found in this zone (green if one was seen in the last 5 min). Click a rare to target it, "
+		.. "right-click for a waypoint. Needs the Rares module.", Places("showRares", "barRares"), Refresh)
+	local stats = StzxUI:AddCombo(page, self, "stats", "FPS and latency",
+		"Frame rate and the higher of home/world latency.", Places("showStats", "barStats"), Refresh)
+	StzxUI:Sub(page, stats, IsShown)
+	local clock = StzxUI:AddCheckbox(page, self, "statsClock", "Clock", "Your computer's time after the latency.", Refresh)
+	StzxUI:Sub(page, clock)
+	StzxUI:AddCheckbox(page, self, "clock24", "24-hour clock", "14:05 instead of 2:05 PM.", Refresh)
+	StzxUI:EndSub(page)
+	StzxUI:AddCheckbox(page, self, "memoryTooltip", "Addon memory",
+		"Hover for the addons using the most memory (not checked in combat).")
+	StzxUI:EndSub(page)
 end
 
 function Info:OnEnable()

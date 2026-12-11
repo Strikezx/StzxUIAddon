@@ -288,19 +288,22 @@ StzxUI.slashCommands.buttons = {
 ---------------------------------------------------------------------------
 function ns.AddButtonSettings(page, module)
 	StzxUI:AddHeader(page, "Addon buttons",
-		"Gather addons' minimap buttons into a small panel, opened from the minimap's bottom-right corner.")
-	StzxUI:AddCheckbox(page, module, "collectButtons", "Gather addon buttons",
-		"Off: every button goes back around the minimap.", function() if panel then Refresh() end end)
-	StzxUI:AddCheckbox(page, module, "collectOtherButtons", "Also gather other addons' buttons",
-		"Buttons not made with LibDBIcon. Turn this off if something that isn't a minimap button gets gathered.",
+		"Addons' minimap buttons in a small panel, opened from the minimap's bottom-right corner.", "Minimap")
+	local gather = StzxUI:AddCheckbox(page, module, "collectButtons", "Gather buttons",
+		"Collect addon buttons into the panel. Off: they go back round the minimap.",
+		function() if panel then Refresh() end end)
+	StzxUI:Sub(page, gather)
+	StzxUI:AddCheckbox(page, module, "collectOtherButtons", "Non-LibDBIcon buttons",
+		"Gather buttons not made with LibDBIcon too. Turn off if something else gets gathered.",
 		function() if panel then ReleaseAll(); Refresh() end end)
-	StzxUI:AddSlider(page, module, "buttonColumns", "Buttons per row", nil, 1, 8, 1, nil,
+	StzxUI:AddSlider(page, module, "buttonColumns", "Per row", "Buttons per row.", 1, 8, 1, nil,
 		function() if panel then Layout() end end)
-	StzxUI:AddDropdown(page, module, "buttonsOpen", "Panel opens", nil, {
+	StzxUI:AddDropdown(page, module, "buttonsOpen", "Opens", "Where the panel opens.", {
 		{ "LEFT", "Left of the minimap" }, { "RIGHT", "Right of the minimap" },
 		{ "DOWN", "Below the minimap" }, { "UP", "Above the minimap" },
 	}, function() if panel then PlacePanel() end end)
-	StzxUI:AddCheckbox(page, module, "closeOnClick", "Close the panel after clicking a button", nil)
+	StzxUI:AddCheckbox(page, module, "closeOnClick", "Close on click", "Close the panel after you click a button.")
+	StzxUI:EndSub(page)
 end
 
 function ns.StartAddonButtons()

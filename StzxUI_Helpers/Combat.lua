@@ -29,7 +29,7 @@ local Combat = StzxUI:NewModule("Combat", ADDON_NAME, {
 	threatCheck = true,    -- note whether threat is readable in fights (StzxUI.Threat)
 }, {
 	title = "Combat",
-	description = "A combat timer, a reminder when your pet is missing, and your group's healers' mana.",
+	description = "Combat timer, missing pet warning, healer mana and a readable-threat check.",
 })
 ns.Combat = Combat
 
@@ -268,21 +268,32 @@ end
 ---------------------------------------------------------------------------
 
 function Combat:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Combat")
-	StzxUI:AddHeader(page, "Combat timer")
-	StzxUI:AddCheckbox(page, self, "combatTimer", "Show a combat timer",
+	local page = StzxUI:AddSettingsPage("Combat", "Combat timer, pet and healer mana, threat, swing timer and the marker wheel.")
+	StzxUI:AddHeader(page, "Combat timer", nil, "General")
+	local timerOn = StzxUI:AddCheckbox(page, self, "combatTimer", "Enable",
 		"How long the current fight has run. Place it in move mode.")
-	StzxUI:AddSlider(page, self, "timerLinger", "Keep the final time for",
-		"Seconds the fight's length stays after it ends (0: hide at once).", 0, 30, 1,
+	StzxUI:Sub(page, timerOn)
+	StzxUI:AddSlider(page, self, "timerLinger", "Linger",
+		"Seconds the final time stays after combat (0: hide at once).", 0, 30, 1,
 		function(value) return ("%d s"):format(value) end)
-	StzxUI:AddHeader(page, "Pet")
-	StzxUI:AddCheckbox(page, self, "petReminder", "Remind me when my pet is missing",
-		"Hunters and warlocks, out of combat: not while mounted, on a flight or dead.", UpdatePetWarning)
-	StzxUI:AddCheckbox(page, self, "petInTowns", "Also in towns and inns",
-		"Off: no reminder while resting, where you may have dismissed it on purpose.", UpdatePetWarning)
-	StzxUI:AddHeader(page, "Taunts, interrupts and other cooldowns",
-		"Blizzard's Cooldown Manager shows your cooldowns as icons or bars, in fights too (addons can't read "
-		.. "them then). StzxUI gives it StzxUI's look (Skins). Choose which spells it tracks there.")
+	StzxUI:EndSub(page)
+	StzxUI:AddHeader(page, "Pet", nil, "General")
+	local pet = StzxUI:AddCheckbox(page, self, "petReminder", "Missing pet warning",
+		"Hunters and warlocks, out of combat; not while mounted, flying or dead.", UpdatePetWarning)
+	StzxUI:Sub(page, pet)
+	StzxUI:AddCheckbox(page, self, "petInTowns", "In rested areas",
+		"Also warn in towns and inns, where you may have dismissed it on purpose.", UpdatePetWarning)
+	StzxUI:EndSub(page)
+	StzxUI:AddHeader(page, "Healer mana", nil, "General")
+	local mana = StzxUI:AddCheckbox(page, self, "healerMana", "Enable",
+		"Your group's healers' mana in a small box. Place it in move mode.", UpdateHealers)
+	StzxUI:Sub(page, mana)
+	StzxUI:AddCheckbox(page, self, "healersByClass", "Guess healers",
+		"With no healer roles set, show priests, druids, shamans and paladins.", UpdateHealers)
+	StzxUI:EndSub(page)
+	StzxUI:AddHeader(page, "Cooldowns",
+		"Blizzard's Cooldown Manager tracks taunts, interrupts and other cooldowns, even in combat. StzxUI "
+		.. "skins it (see Skins).", "General")
 	StzxUI:AddButton(page, "Cooldown Manager", "Open", function()
 		if InCombatLockdown() then
 			StzxUI:Say("the Cooldown Manager opens out of combat.")
@@ -291,17 +302,12 @@ function Combat:OnInitialize()
 		else
 			StzxUI:Say("Blizzard's Cooldown Manager isn't available here.")
 		end
-	end, "Blizzard's own settings for it. Its icons and bars are placed with Edit Mode.")
-	StzxUI:AddHeader(page, "Healers' mana")
-	StzxUI:AddCheckbox(page, self, "healerMana", "Show my group's healers' mana",
-		"A small box in groups. Place it in move mode.", UpdateHealers)
-	StzxUI:AddCheckbox(page, self, "healersByClass", "Guess healers when nobody is marked",
-		"Shows priests, druids, shamans and paladins when no one has the healer role.", UpdateHealers)	-- Last, so the Threat Meter's parts (added to this page next) sit right under it.
-	StzxUI:AddHeader(page, "Threat")
-	StzxUI:AddCheckbox(page, self, "threatCheck", "Check whether threat is readable in fights",
-		"A moment after a fight starts and again mid-fight, StzxUI looks at your target's threat and notes "
-		.. "whether the game lets addons read it. After the fight it says so in chat: the first time, and "
-		.. "whenever the answer changes. /stzx threat shows the last fight's answer any time.")
+	end, "Pick tracked spells there; place its icons and bars in Edit Mode.")
+	-- The Threat tab: the meter and warning (ThreatMeter.lua) join this card.
+	StzxUI:AddHeader(page, "Threat check", nil, "Threat")
+	StzxUI:AddCheckbox(page, self, "threatCheck", "Readable threat check",
+		"Tests mid-fight whether the game lets addons read threat, and says in chat when that changes. "
+		.. "/stzx threat shows the last result.")
 end
 
 function Combat:OnEnable()

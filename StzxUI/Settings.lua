@@ -38,29 +38,76 @@ function StzxUI:NoteOptionPage(page, title)
 end
 
 -- item: { kind = "header" | "button" | "checkbox" | "dropdown" | "slider", label, tooltip, ... }
+-- While StzxUI:Sub is open on the page, new options sit under its switch:
+-- item.parent = { item = the switch's item, test = when its value shows them }.
 function StzxUI:NoteOption(page, item)
 	local entry = pageOf[page] or self:NoteOptionPage(page, "StzxUI")
+	if item.kind == "header" then
+		entry.subs = nil -- a new section starts at the top level
+	elseif entry.subs and entry.subs[1] then
+		local sub = entry.subs[#entry.subs]
+		item.parent = sub
+		-- Blizzard's panel: indented under it, greyed out while it's off.
+		if item.initializer and sub.item.initializer and item.initializer.SetParentInitializer then
+			item.initializer:SetParentInitializer(sub.item.initializer, function()
+				return sub.test(sub.item.setting:GetValue())
+			end)
+		end
+	end
 	table.insert(entry.items, item)
+end
+
+local function IsOn(value) return value and true or false end
+
+-- Fly-out options: everything added after this sits under `setting` (its
+-- switch or dropdown), indented, and shows only while test(value) is true
+-- (default: while it's on). Ends at the next header or StzxUI:EndSub(page).
+-- Subs can nest.
+function StzxUI:Sub(page, setting, test)
+	local entry = pageOf[page]
+	if not entry then return end
+	local parentItem
+	for i = #entry.items, 1, -1 do
+		if entry.items[i].setting == setting then parentItem = entry.items[i] break end
+	end
+	if not parentItem then return end
+	entry.subs = entry.subs or {}
+	table.insert(entry.subs, { item = parentItem, test = test or IsOn })
+end
+
+function StzxUI:EndSub(page)
+	local entry = pageOf[page]
+	if entry and entry.subs then table.remove(entry.subs) end
 end
 
 -- A sub-page under StzxUI, e.g. StzxUI > Social. Pages are shared by title:
 -- asking for a page that already exists hands back that page, so different
 -- parts of StzxUI can each add a headed part to one page (Moving Frames gets
 -- Blizzard's windows, move mode and Blizzard frames; General gets Welcome).
-function StzxUI:AddSettingsPage(title)
+-- `description`: one line under the page title in StzxUI's window (the
+-- first part to give one sets it).
+function StzxUI:AddSettingsPage(title, description)
 	self.pagesByTitle = self.pagesByTitle or {}
-	if self.pagesByTitle[title] then return self.pagesByTitle[title] end
+	local existing = self.pagesByTitle[title]
+	if existing then
+		if description and pageOf[existing] and not pageOf[existing].description then
+			pageOf[existing].description = description
+		end
+		return existing
+	end
 	local page, layout = Settings.RegisterVerticalLayoutSubcategory(self.settingsCategory, title)
 	self.layouts[page] = layout
-	self:NoteOptionPage(page, title)
+	self:NoteOptionPage(page, title).description = description
 	self.pagesByTitle[title] = page
 	return page
 end
 
--- A section title inside a page.
-function StzxUI:AddHeader(page, title, tooltip)
+-- A section title inside a page: in StzxUI's window, a card. `tab` names the
+-- section tab it sits under; headers in a row with the same tab share one
+-- (default: its own tab, named after the title).
+function StzxUI:AddHeader(page, title, tooltip, tab)
 	LayoutFor(page):AddInitializer(CreateSettingsListSectionHeaderInitializer(title, tooltip))
-	self:NoteOption(page, { kind = "header", label = title, tooltip = tooltip })
+	self:NoteOption(page, { kind = "header", label = title, tooltip = tooltip, tab = tab })
 end
 
 -- A button row: label on the left, button on the right.
@@ -76,8 +123,8 @@ function StzxUI:AddCheckbox(page, owner, key, label, tooltip, onChange)
 	if onChange then
 		setting:SetValueChangedCallback(function(_, value) onChange(value) end)
 	end
-	Settings.CreateCheckbox(page, setting, tooltip)
-	self:NoteOption(page, { kind = "checkbox", setting = setting, label = label, tooltip = tooltip })
+	local init = Settings.CreateCheckbox(page, setting, tooltip)
+	self:NoteOption(page, { kind = "checkbox", setting = setting, label = label, tooltip = tooltip, initializer = init })
 	return setting
 end
 
@@ -97,8 +144,48 @@ function StzxUI:AddDropdown(page, owner, key, label, tooltip, choices, onChange)
 		end
 		return container:GetData()
 	end
-	Settings.CreateDropdown(page, setting, Options, tooltip)
-	self:NoteOption(page, { kind = "dropdown", setting = setting, label = label, tooltip = tooltip, choices = choices })
+	local init = Settings.CreateDropdown(page, setting, Options, tooltip)
+	self:NoteOption(page, { kind = "dropdown", setting = setting, label = label, tooltip = tooltip, choices = choices,
+		initializer = init })
+	return setting
+end
+
+-- One dropdown over several saved options, so a few related switches read as
+-- one pick (what's saved doesn't change). choices: { { value, label, apply =
+-- { key = value, ... } }, ... }; the shown choice is the first whose `apply`
+-- matches owner.db (else the first). Picking one writes its `apply` keys.
+function StzxUI:AddCombo(page, owner, name, label, tooltip, choices, onChange)
+	local function Matches(db, choice)
+		for key, value in pairs(choice.apply) do
+			if db[key] ~= value then return false end
+		end
+		return true
+	end
+	local function Current(db)
+		for _, choice in ipairs(choices) do
+			if Matches(db, choice) then return choice[1] end
+		end
+		return choices[1][1]
+	end
+	local setting = Settings.RegisterProxySetting(page, VariableName(owner, name), Settings.VarType.String, label,
+		Current(owner.defaults),
+		function() return Current(owner.db) end,
+		function(value)
+			for _, choice in ipairs(choices) do
+				if choice[1] == value then
+					for key, v in pairs(choice.apply) do owner.db[key] = v end
+				end
+			end
+			if onChange then onChange(value) end
+		end)
+	local function Options()
+		local container = Settings.CreateControlTextContainer()
+		for _, choice in ipairs(choices) do container:Add(choice[1], choice[2]) end
+		return container:GetData()
+	end
+	local init = Settings.CreateDropdown(page, setting, Options, tooltip)
+	self:NoteOption(page, { kind = "dropdown", setting = setting, label = label, tooltip = tooltip, choices = choices,
+		initializer = init })
 	return setting
 end
 
@@ -113,9 +200,9 @@ function StzxUI:AddSlider(page, owner, key, label, tooltip, minValue, maxValue, 
 	if format then
 		options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, format)
 	end
-	Settings.CreateSlider(page, setting, options, tooltip)
+	local init = Settings.CreateSlider(page, setting, options, tooltip)
 	self:NoteOption(page, { kind = "slider", setting = setting, label = label, tooltip = tooltip,
-		min = minValue, max = maxValue, step = step, format = format })
+		min = minValue, max = maxValue, step = step, format = format, initializer = init })
 	return setting
 end
 
@@ -217,7 +304,7 @@ function StzxUI:CreateLandingPage()
 	-- Version and sections can change (a reload, a new build), so fill them in on show.
 	page:SetScript("OnShow", function()
 		version:SetText("Version: " .. AddonVersion())
-		sections:SetText(("|cff%sSections on:|r %s"):format(hex, SectionsOn(self)))
+		sections:SetText(("|cff%sModules on:|r %s"):format(hex, SectionsOn(self)))
 	end)
 	return page
 end
@@ -232,8 +319,8 @@ StzxUI.ACCENT_CHOICES = {
 function StzxUI:AddAccentChoice(page, ownerName)
 	local owner = { name = ownerName, db = self.db.core, defaults = self.CORE_DEFAULTS }
 	self:AddDropdown(page, owner, "accent", "Accent colour",
-		"The colour of StzxUI's highlights: move mode, windows, frame rings, skinned windows' edges. "
-		.. "Red/Black also switches the dark behind windows to a neutral black. Changes apply after a reload.",
+		"Highlight colour for StzxUI's windows, frames and move mode. Red/Black also turns window "
+		.. "backgrounds neutral black. Needs a reload.",
 		self.ACCENT_CHOICES,
 		function() self:AskReload("The accent colour changes after a reload.") end)
 end
@@ -245,20 +332,19 @@ function StzxUI:CreateSettingsPanel()
 	local general, layout = Settings.RegisterVerticalLayoutSubcategory(category, "General")
 	self.generalPage = general
 	self.layouts = { [general] = layout }
-	self:NoteOptionPage(general, "General")
+	self:NoteOptionPage(general, "General").description = "Colours, chat notices and the login splash."
 	self.pagesByTitle = { General = general } -- so StzxUI:AddSettingsPage("General") finds it (Welcome adds to it)
 	category = general
 
 	-- The core's own options live in StzxUIDB.core (same on every character).
 	local core = { name = "Core", db = self.db.core, defaults = self.CORE_DEFAULTS }
 
-	self:AddHeader(category, "General")
+	self:AddHeader(category, "Interface", nil, "General")
 	self:AddAccentChoice(category, "Core")
-	self:AddCheckbox(category, core, "chatMessages", "Show StzxUI notices in chat",
-		"Short messages such as \"Declined a duel from ...\". Replies to /stzx commands always show.")
-	self:AddCheckbox(category, core, "gameMenuButton", "StzxUI in the Game Menu",
-		"A StzxUI button in the Game Menu (Esc), under Shop, that opens these options. "
-		.. "Shows the next time you open the menu.")
+	self:AddCheckbox(category, core, "chatMessages", "Chat notices",
+		"Short StzxUI messages in chat, like \"Declined a duel from ...\". Replies to /stzx always show.")
+	self:AddCheckbox(category, core, "gameMenuButton", "Game Menu button",
+		"A StzxUI button in the Esc menu, under Shop.")
 	-- Move mode's options live on the Moving Frames page: see AddMoveModeOptions.
 end
 
@@ -271,19 +357,18 @@ function StzxUI:AddMoveModeOptions()
 	self.moveModeOptionsAdded = true
 	local page = self:AddSettingsPage("Moving Frames")
 	local core = { name = "Core", db = self.db.core, defaults = self.CORE_DEFAULTS }
-	self:AddHeader(page, "Move mode", "Drag StzxUI's own frames into place.")
+	self:AddHeader(page, "Move mode", "Unlock StzxUI's frames to drag, resize (mouse wheel) and line them up.", "Move Mode")
 	self:AddButton(page, "Move StzxUI frames", "Unlock",
 		function() self:EnterMoveMode() end,
-		"Shows every StzxUI frame with a label so you can drag it into place. Type /stzx move to do the same.")
+		"Unlocks every StzxUI frame. Same as /stzx move.")
 	self:AddCheckbox(page, core, "snapToGrid", "Snap to grid",
-		"Frames line up with the grid as you drop them. Hold Shift while dragging to place freely.")
-	self:AddCheckbox(page, core, "snapToFrames", "Snap to other frames",
-		"A frame dropped close to another lines up with its edges or centre. Hold Shift to place freely.")
+		"Frames line up with the grid as you drop them. Hold Shift to place freely.")
+	self:AddCheckbox(page, core, "snapToFrames", "Snap to frames",
+		"Frames line up with nearby frames' edges and centres. Hold Shift to place freely.")
 	self:AddCheckbox(page, core, "withEditMode", "Open with Edit Mode",
-		"Opening Blizzard's Edit Mode opens StzxUI move mode too, so you can place both at once. "
-		.. "While both are open, StzxUI uses Edit Mode's grid size and its frames snap to Blizzard's.")
+		"Edit Mode opens move mode too, sharing its grid and snapping to Blizzard's frames.")
 	self:AddSlider(page, core, "gridSize", "Grid size",
-		"Space between grid lines in move mode.", 8, 64, 8,
+		"Spacing of move mode's grid.", 8, 64, 8,
 		function(value) return ("%d px"):format(value) end,
 		function() self:RefreshGrid() end)
 end
@@ -292,17 +377,44 @@ end
 -- Added at login, once every module has registered
 ---------------------------------------------------------------------------
 
--- StzxUI > Sections: one switch per module. Stored in the profile, so a
--- shared profile also carries which parts are on.
+-- Which card each module's switch sits in on the Modules page (the cards
+-- follow the window's tabs). A module not listed goes in "Other".
+local MODULE_GROUPS = {
+	{ "Frames", { "UnitFrames", "GroupFrames", "Nameplates", "ActionBars", "Minimap", "Bags", "Windows", "BlizzardFrames" } },
+	{ "Look", { "Skins", "Tooltip", "Info", "Welcome" } },
+	{ "Gameplay", { "Quests", "Combat", "ThreatMeter", "SwingTimer", "MarkerWheel", "Helpers", "Reminders", "Fishing",
+		"Rares", "FlightTimer", "Social" } },
+	{ "PvP & History", { "WorldPvP", "Battlegrounds", "Runs", "Inventory" } },
+}
+
+-- StzxUI > Modules: one switch per module ("section" in the code). Stored in
+-- the profile, so a shared profile also carries which parts are on.
 local function AddSectionSwitches(self)
 	local category = self.generalPage
-	LayoutFor(category):AddInitializer(CreateSettingsListSectionHeaderInitializer("Sections",
-		"Switch whole parts of StzxUI on or off for this profile. Changes apply after a reload."))
-	-- In the StzxUI window, Sections is a page of its own.
-	local sections = self:NoteOptionPage("SECTIONS", "Sections")
-	table.insert(sections.items, { kind = "header", label = "Sections",
-		tooltip = "Switch whole parts of StzxUI on or off for this profile. Changes apply after a reload." })
+	LayoutFor(category):AddInitializer(CreateSettingsListSectionHeaderInitializer("Modules",
+		"Turn whole parts of StzxUI on or off for this profile. Needs a reload."))
+	-- In the StzxUI window, Modules is a page of its own, a card per group.
+	local sections = self:NoteOptionPage("SECTIONS", "Modules")
+	sections.description = "Turn whole parts of StzxUI on or off for this profile. Changes need a reload."
+	local order, placed = {}, {}
+	for _, group in ipairs(MODULE_GROUPS) do
+		for _, name in ipairs(group[2]) do
+			if self.modules[name] then
+				order[#order + 1] = { name = name, group = group[1] }
+				placed[name] = true
+			end
+		end
+	end
 	for _, name in ipairs(self.moduleOrder) do
+		if not placed[name] then order[#order + 1] = { name = name, group = "Other" } end
+	end
+	local lastGroup
+	for _, entry in ipairs(order) do
+		local name = entry.name
+		if entry.group ~= lastGroup then
+			lastGroup = entry.group
+			table.insert(sections.items, { kind = "header", label = entry.group })
+		end
 		local module = self.modules[name]
 		local setting = Settings.RegisterProxySetting(category, "STZXUI_SECTION_" .. name:upper(),
 			Settings.VarType.Boolean, module.title, true,
@@ -316,17 +428,17 @@ local function AddSectionSwitches(self)
 				end
 				self:AskReload(("%s will be switched %s."):format(module.title, value and "on" or "off"))
 			end)
-		local tooltip = (module.description and (module.description .. "\n\n") or "") .. "Changes apply after a reload."
+		local tooltip = (module.description and (module.description .. " ") or "") .. "Needs a reload."
 		Settings.CreateCheckbox(category, setting, tooltip)
 		table.insert(sections.items, { kind = "checkbox", setting = setting, label = module.title, tooltip = tooltip })
 	end
 end
 
 local function AddProfilesPage(self)
-	local page = self:AddSettingsPage("Profiles")
+	local page = self:AddSettingsPage("Profiles", "Save, share and swap whole setups: options, frame positions and modules.")
 
 	self:AddHeader(page, "This character",
-		"Profiles hold module options, frame positions and which sections are on.")
+		"A profile holds every option, frame position and module switch.", "Profile")
 	local chosen = Settings.RegisterProxySetting(page, "STZXUI_PROFILE_ACTIVE", Settings.VarType.String,
 		"Profile", self.DEFAULT_PROFILE,
 		function() return self:GetChosenProfile() end,
@@ -336,8 +448,8 @@ local function AddProfilesPage(self)
 		for _, name in ipairs(self:GetProfileNames()) do container:Add(name, name) end
 		return container:GetData()
 	end
-	Settings.CreateDropdown(page, chosen, ProfileOptions, "Which profile this character uses.")
-	self:NoteOption(page, { kind = "dropdown", setting = chosen, label = "Profile", tooltip = "Which profile this character uses.",
+	Settings.CreateDropdown(page, chosen, ProfileOptions, "The profile this character uses.")
+	self:NoteOption(page, { kind = "dropdown", setting = chosen, label = "Profile", tooltip = "The profile this character uses.",
 		choices = function()
 			local list = {}
 			for _, name in ipairs(self:GetProfileNames()) do list[#list + 1] = { name, name } end
@@ -359,7 +471,7 @@ local function AddProfilesPage(self)
 				end,
 			})
 		end,
-		"Copies the current profile under a new name, e.g. one for healing and one for questing.")
+		"Copy this profile under a new name, like one for healing and one for questing.")
 
 	self:AddButton(page, "Reset this profile", "Reset",
 		function()
@@ -370,7 +482,7 @@ local function AddProfilesPage(self)
 				onAccept = function() self:ResetProfile() return true end,
 			})
 		end,
-		"Back to the defaults, for this profile only.")
+		"Back to defaults, this profile only.")
 
 	self:AddButton(page, "Delete this profile", "Delete",
 		function()
@@ -385,10 +497,10 @@ local function AddProfilesPage(self)
 				onAccept = function() return self:DeleteProfile(self.profileName) end,
 			})
 		end,
-		"Removes the current profile. Default can't be deleted.")
+		"Remove this profile. Default can't be deleted.")
 
 	self:AddHeader(page, "Sharing",
-		"A profile as one line of text you can paste to a friend or keep as a backup.")
+		"A profile as one line of text: paste it to a friend or keep it as a backup.", "Share")
 	self:AddButton(page, "Export this profile", "Export",
 		function()
 			local text, problem = self:ExportProfile()
@@ -401,7 +513,7 @@ local function AddProfilesPage(self)
 				selectAll = true,
 			})
 		end,
-		"Turns the current profile into a text string.")
+		"Copy this profile as a text string.")
 	self:AddButton(page, "Import a profile", "Import",
 		function()
 			self:ShowDialog({
@@ -430,13 +542,13 @@ local function AddProfilesPage(self)
 				end,
 			})
 		end,
-		"Adds a shared profile without touching your existing ones.")
+		"Add a shared profile. Your own profiles stay as they are.")
 
 	-- Starter layouts (StarterLayouts.lua): ready-made setups to begin from.
 	if self.STARTER_LAYOUTS and #self.STARTER_LAYOUTS > 0 then
 		self:AddHeader(page, "Starter layouts",
-			"Ready-made setups to start from. Each comes in two parts: StzxUI's own settings and frame spots, "
-			.. "and a Blizzard Edit Mode layout for the bars and frames Edit Mode places. Use both for the full look.")
+			"Ready-made setups in two parts: StzxUI's settings and frame spots, and an Edit Mode layout for "
+			.. "Blizzard's bars. Use both for the full look.", "Starters")
 		for _, layout in ipairs(self.STARTER_LAYOUTS) do
 			self:AddButton(page, layout.profileName, "Use",
 				function()
@@ -453,7 +565,7 @@ local function AddProfilesPage(self)
 						end,
 					})
 				end,
-				"Adds it as a new profile (nothing of yours is changed) and switches to it after a reload.")
+				"Add it as a new profile and switch to it (needs a reload). Yours stay as they are.")
 			self:AddButton(page, layout.editModeName, "Copy",
 				function()
 					self:ShowDialog({
@@ -466,7 +578,7 @@ local function AddProfilesPage(self)
 						selectAll = true,
 					})
 				end,
-				"Blizzard's Edit Mode layout for the action bars and other frames Edit Mode places.")
+				"Copy the matching Edit Mode layout for the action bars and Blizzard frames.")
 		end
 	end
 end

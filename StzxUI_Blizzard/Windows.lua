@@ -33,7 +33,7 @@ local Windows = StzxUI:NewModule("Windows", ADDON_NAME, {
 	wheelScale = true,  -- Ctrl + mouse wheel resizes
 }, {
 	title = "Moving Windows",
-	description = "Drag Blizzard's windows (and StzxUI's) anywhere; they open there again. Ctrl + mouse wheel resizes them.",
+	description = "Drag Blizzard's and StzxUI's windows anywhere; they reopen there. Ctrl + wheel scales them.",
 })
 
 -- Windows that can be moved, if the game has them (names from Blizzard's
@@ -221,23 +221,26 @@ StzxUI.slashCommands.windows = {
 
 function Windows:OnInitialize()
 	Store()
-	local page = StzxUI:AddSettingsPage("Moving Frames") -- shared: move mode and Blizzard frames follow
-	StzxUI:AddHeader(page, "Blizzard's windows",
-		"Character, spellbook, social, quest log, bank, mail, merchant, trainers, auction house and more, plus "
-		.. "StzxUI's own windows. Drag an empty part of a window (the title or edge). Some windows are locked by "
-		.. "the game in a fight: those move once it ends.")
-	StzxUI:AddCheckbox(page, self, "drag", "Let me drag windows", "Off: Blizzard's windows stay where Blizzard puts them (after a reload).",
+	local page = StzxUI:AddSettingsPage("Moving Frames", -- shared: move mode and Blizzard frames follow
+		"Drag Blizzard's windows, place StzxUI's frames, and move Blizzard frames Edit Mode can't.")
+	StzxUI:AddHeader(page, "Windows",
+		"Character, spellbook, quest log, bank, mail, merchants, trainers, auction house and more, plus "
+		.. "StzxUI's windows. Drag the title or an empty edge. Windows locked in combat move after it.", "Windows")
+	local drag = StzxUI:AddCheckbox(page, self, "drag", "Draggable windows",
+		"Drag Blizzard's windows anywhere. Turning this off needs a reload.",
 		function() if Windows.db.drag then Windows.Scan() else StzxUI:AskReload("Windows stop being draggable after a reload.") end end)
-	StzxUI:AddCheckbox(page, self, "shiftDrag", "Only while holding Shift",
-		"So a stray drag never moves a window by accident.")
-	StzxUI:AddCheckbox(page, self, "remember", "Open them where I left them",
-		"Off: a moved window goes back to Blizzard's spot when you close it.")
-	StzxUI:AddCheckbox(page, self, "wheelScale", "Ctrl + mouse wheel resizes a window",
-		"Over an empty part of the window. Handy for small windows at high resolutions.")
-	StzxUI:AddButton(page, "Put all windows back", "Reset", function()
+	StzxUI:Sub(page, drag)
+	StzxUI:AddCheckbox(page, self, "shiftDrag", "Hold Shift to drag",
+		"Only drag while Shift is held, so stray drags never move a window.")
+	StzxUI:AddCheckbox(page, self, "remember", "Remember positions",
+		"Windows reopen where you left them. Off: back to Blizzard's spot on close.")
+	StzxUI:AddCheckbox(page, self, "wheelScale", "Ctrl + wheel to scale",
+		"Ctrl + mouse wheel over an empty part of a window resizes it.")
+	StzxUI:EndSub(page)
+	StzxUI:AddButton(page, "Reset windows", "Reset", function()
 		Windows.Reset()
 		StzxUI:Say("all windows are back in their usual places.")
-	end, "Forgets every window's spot and size. /stzx windows reset does the same.")
+	end, "Forget every window's position and size. Same as /stzx windows reset.")
 end
 
 function Windows:OnEnable()

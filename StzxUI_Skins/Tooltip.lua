@@ -33,7 +33,7 @@ local Tooltip = StzxUI:NewModule("Tooltip", ADDON_NAME, {
 	atCursor = false,
 }, {
 	title = "Tooltip",
-	description = "The game's tooltips in StzxUI's look, bigger text, and a few optional extras.",
+	description = "Tooltips in StzxUI's look with bigger text and extra lines.",
 })
 
 local TOOLTIPS = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2",
@@ -141,23 +141,25 @@ end
 ---------------------------------------------------------------------------
 
 function Tooltip:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Tooltip")
-	StzxUI:AddHeader(page, "Look")
-	StzxUI:AddCheckbox(page, self, "style", "StzxUI look",
+	local page = StzxUI:AddSettingsPage("Tooltip", "Tooltip look, position and extra lines.")
+	StzxUI:AddHeader(page, "Look", nil, "Tooltip")
+	local style = StzxUI:AddCheckbox(page, self, "style", "StzxUI look",
 		"Dark background with a thin edge in the Skins edge colour. Off needs a reload.",
 		function(on) if not on then StzxUI:AskReload("Blizzard's tooltip look comes back after a reload.") end end)
-	StzxUI:AddCheckbox(page, self, "qualityEdge", "Edge in the item's quality or the player's class colour", nil)
-	StzxUI:AddSlider(page, self, "textSize", "Text size", "Blizzard's is 12. Titles are 2 bigger, small text 2 smaller.",
+	StzxUI:Sub(page, style)
+	StzxUI:AddCheckbox(page, self, "qualityEdge", "Quality edge",
+		"Edge in the item's quality colour or the player's class colour.")
+	StzxUI:EndSub(page)
+	StzxUI:AddSlider(page, self, "textSize", "Text size", "Blizzard's is 12; titles 2 larger, small text 2 smaller.",
 		10, 20, 1, nil, ApplyFonts)
-	StzxUI:AddCheckbox(page, self, "atCursor", "Show at the mouse", "Instead of the bottom-right corner.")
-	StzxUI:AddHeader(page, "Extra lines")
-	StzxUI:AddCheckbox(page, self, "showTarget", "Who they're targeting",
-		"Out of combat only: the game hides names from addons in a fight.")
-	StzxUI:AddCheckbox(page, self, "showItemLevel", "Item level on gear", nil)
-	StzxUI:AddCheckbox(page, self, "showIDs", "Item and spell IDs", nil)
-	StzxUI:AddCheckbox(page, self, "gathering", "Gathering skill needed",
-		"Herbs, ore veins and skinnable corpses: the skill they need, coloured by yours (red: not yet, "
-		.. "grey: no more skill-ups). Out of combat.")
+	StzxUI:AddCheckbox(page, self, "atCursor", "Anchor to cursor", "Show tooltips at the mouse, not bottom-right.")
+	StzxUI:AddHeader(page, "Extra lines", nil, "Tooltip")
+	StzxUI:AddCheckbox(page, self, "showTarget", "Target",
+		"Who the unit is targeting. Out of combat only.")
+	StzxUI:AddCheckbox(page, self, "showItemLevel", "Item level", "Item level on gear.")
+	StzxUI:AddCheckbox(page, self, "showIDs", "Item and spell IDs", "For macros and lookups.")
+	StzxUI:AddCheckbox(page, self, "gathering", "Gathering skill",
+		"Skill needed for herbs, ore and skinning: red too low, grey no more skill-ups. Out of combat.")
 end
 
 function Tooltip:OnEnable()

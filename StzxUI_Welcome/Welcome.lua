@@ -18,7 +18,7 @@ local Welcome = StzxUI:NewModule("Welcome", ADDON_NAME, {
 	dim = 0.6,   -- how dark the screen behind it goes (0 = not at all)
 }, {
 	title = "Welcome",
-	description = "The StzxUI splash screen at login, and /stzx splash any time.",
+	description = "The login splash, and /stzx splash any time.",
 })
 
 -- PNG files need their ".png" written out (the game finds .tga and .blp
@@ -163,17 +163,17 @@ end
 function Welcome:OnInitialize()
 	-- A headed part of the General page (pages are shared by title).
 	local page = StzxUI:AddSettingsPage("General")
-	StzxUI:AddHeader(page, "Welcome screen", "StzxUI's splash: the hex mark and the slash-command cards.")
-	StzxUI:AddCheckbox(page, self, "showOnLogin", "Show when you log in",
-		"It opens a beat after the loading screen; a click or Esc closes it.")
+	StzxUI:AddHeader(page, "Welcome screen", "StzxUI's splash with the slash-command cards.", "Splash")
+	StzxUI:AddCheckbox(page, self, "showOnLogin", "Show at login",
+		"Opens after the loading screen. Click or Esc to close.")
 	StzxUI:AddSlider(page, self, "size", "Size",
-		"How big the welcome art is, as a share of the most the screen can fit.", 25, 100, 5,
+		"Share of the screen the art may fill.", 25, 100, 5,
 		function(value) return ("%d%%"):format(value) end, Layout)
-	StzxUI:AddSlider(page, self, "dim", "Screen dimming",
-		"How dark the screen behind the welcome art goes. 0% leaves it as it is.", 0, 0.9, 0.1,
+	StzxUI:AddSlider(page, self, "dim", "Dim the screen",
+		"How dark the world behind it goes. 0% leaves it as is.", 0, 0.9, 0.1,
 		function(value) return ("%d%%"):format(value * 100 + 0.5) end, Layout)
-	StzxUI:AddButton(page, "See it again", "Show splash", Show,
-		"Opens the welcome screen right now. /stzx splash does the same.")
+	StzxUI:AddButton(page, "Preview", "Show splash", Show,
+		"Show the splash now. Same as /stzx splash.")
 end
 
 -- At login only, not after a /reload (StzxUI asks for reloads when you

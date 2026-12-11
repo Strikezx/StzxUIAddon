@@ -32,7 +32,7 @@ local WorldPvP = StzxUI:NewModule("WorldPvP", ADDON_NAME, {
 	kosSound = true,     -- ...with a sound
 }, {
 	title = "World PvP",
-	description = "Enemy players seen nearby, and your kill-on-sight list with alerts.",
+	description = "Nearby enemy players and a kill-on-sight list with alerts.",
 })
 ns.WorldPvP = WorldPvP
 
@@ -293,20 +293,24 @@ end
 ---------------------------------------------------------------------------
 
 function WorldPvP:OnInitialize()
-	local page = StzxUI:AddSettingsPage("PvP") -- shared with Battlegrounds (after this part)
-	StzxUI:AddHeader(page, "Enemies nearby")
-	StzxUI:AddCheckbox(page, self, "nearby", "Show enemy players nearby",
-		"A small list of enemy players you've seen (their nameplate, your target or your mouse). "
-		.. "Right-click a name for your kill-on-sight list. Place it in move mode.", WorldPvP.Update)
-	StzxUI:AddSlider(page, self, "recent", "Keep them on the list for", nil, 30, 600, 30,
+	local page = StzxUI:AddSettingsPage("PvP", "Nearby enemies, a kill-on-sight list, and battleground history.") -- shared with Battlegrounds
+	StzxUI:AddHeader(page, "Nearby enemies", nil, "World PvP")
+	local nearby = StzxUI:AddCheckbox(page, self, "nearby", "Enemy list",
+		"Enemy players you've seen (nameplate, target or mouseover). Right-click a name to add it to KOS. "
+		.. "Place it in move mode.", WorldPvP.Update)
+	StzxUI:Sub(page, nearby)
+	StzxUI:AddSlider(page, self, "recent", "Keep for", "How long a seen enemy stays listed.", 30, 600, 30,
 		function(value) return value < 60 and (value .. " s") or (("%d min"):format(value / 60)) end, WorldPvP.Update)
-	StzxUI:AddCheckbox(page, self, "newSound", "A sound when a new enemy appears", nil)
-	StzxUI:AddHeader(page, "Kill on sight")
-	StzxUI:AddCheckbox(page, self, "kos", "Warn me when someone on my list is seen",
-		"A warning in the middle of the screen and a chat line (once a minute per name), and \"Kill on sight\" "
-		.. "on their tooltip.")
-	StzxUI:AddCheckbox(page, self, "kosSound", "...with a sound", nil)
-	StzxUI:AddButton(page, "Your kill-on-sight list", "Edit", WorldPvP.EditList,
+	StzxUI:AddCheckbox(page, self, "newSound", "Sound", "Play a sound when a new enemy appears.")
+	StzxUI:EndSub(page)
+	StzxUI:AddHeader(page, "Kill on sight", nil, "World PvP")
+	local kos = StzxUI:AddCheckbox(page, self, "kos", "KOS alerts",
+		"Alert when someone on your KOS list is seen. Mid-screen and in chat, once a minute per name; their "
+		.. "tooltip says Kill on sight.")
+	StzxUI:Sub(page, kos)
+	StzxUI:AddCheckbox(page, self, "kosSound", "Sound", "Play a sound with KOS alerts.")
+	StzxUI:EndSub(page)
+	StzxUI:AddButton(page, "KOS list", "Edit", WorldPvP.EditList,
 		"One name per line. Also /stzx kos add Name Surname and /stzx kos remove Name Surname.")
 end
 

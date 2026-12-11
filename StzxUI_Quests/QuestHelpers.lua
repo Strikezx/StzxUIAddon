@@ -189,17 +189,17 @@ end
 ---------------------------------------------------------------------------
 
 function QuestHelpers.Settings(page, module)
-	StzxUI:AddHeader(page, "Quest helpers")
-	StzxUI:AddCheckbox(page, module, "autoAccept", "Accept quests automatically",
-		"Takes quests when a quest giver offers them. Hold Shift when you talk to the NPC to choose yourself. "
-		.. "Never accepts quests that flag you for PvP.")
-	StzxUI:AddCheckbox(page, module, "autoTurnIn", "Hand in finished quests automatically",
-		"Completes quests you've finished. Never picks between reward choices and never pays gold to hand in. "
-		.. "Hold Shift to do it yourself.")
-	StzxUI:AddCheckbox(page, module, "skipTrivial", "Not grey (low-level) quests",
-		"Leaves quests far below your level for you to accept by hand.")
-	StzxUI:AddCheckbox(page, module, "rewardValue", "Show what reward choices sell for",
-		"Each reward choice shows its vendor price; the most valuable gets a gold coin.")
+	StzxUI:AddHeader(page, "Automation", "Hold Shift while talking to an NPC to do it yourself.", "Automation")
+	local accept = StzxUI:AddCheckbox(page, module, "autoAccept", "Auto accept",
+		"Accept quests when offered. Never quests that flag you for PvP.")
+	StzxUI:Sub(page, accept)
+	StzxUI:AddCheckbox(page, module, "skipTrivial", "Skip grey quests",
+		"Leave low-level (grey) quests to accept by hand.")
+	StzxUI:EndSub(page)
+	StzxUI:AddCheckbox(page, module, "autoTurnIn", "Auto turn-in",
+		"Complete finished quests. Never picks a reward choice or pays gold.")
+	StzxUI:AddCheckbox(page, module, "rewardValue", "Reward values",
+		"Vendor price on each reward choice; the most valuable gets a gold coin.")
 end
 
 function QuestHelpers.Enable(module)

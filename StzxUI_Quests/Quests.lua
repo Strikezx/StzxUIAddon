@@ -31,8 +31,7 @@ local Quests = StzxUI:NewModule("Quests", ADDON_NAME, {
 	rewardValue = true,   -- vendor price on reward choices
 }, {
 	title = "Quests",
-	description = "Tints quests that are new to WoW: Forever; accepts and hands in quests; shows reward values; "
-		.. "keeps quest items sparkling; shows who in your party is on a quest.",
+	description = "Auto accept and turn-in, reward values, the Forever quest tint, party quest status and loot sparkles.",
 })
 ns.Quests = Quests
 
@@ -160,28 +159,29 @@ end
 ---------------------------------------------------------------------------
 
 function Quests:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Quests")
+	local page = StzxUI:AddSettingsPage("Quests", "Auto accept and turn-in, reward values, the Forever tint and party quest status.")
 	local function Repaint() self:Repaint() end
+	ns.QuestHelpers.Settings(page, self)
 	StzxUI:AddHeader(page, "Forever quest tint",
-		"Quests that weren't in original Classic get a coloured glow on the parchment.")
-	StzxUI:AddCheckbox(page, self, "tint", "Tint quests new to Forever",
-		"In the quest giver's window and on the quest log's detail page.", Repaint)
+		"Quests added in WoW: Forever get a coloured glow on the parchment.", "Forever Tint")
+	local tint = StzxUI:AddCheckbox(page, self, "tint", "Tint new quests",
+		"In the quest dialog and the quest log's details.", Repaint)
+	StzxUI:Sub(page, tint)
 	StzxUI:AddDropdown(page, self, "tintColour", "Colour", nil, {
 		{ "TEAL", "Forever teal" }, { "ACCENT", "StzxUI accent" }, { "GOLD", "Gold" }, { "PURPLE", "Purple" },
 	}, Repaint)
-	StzxUI:AddSlider(page, self, "tintStrength", "Strength", "How strong the glow is at the bottom of the page.",
+	StzxUI:AddSlider(page, self, "tintStrength", "Strength", "Glow strength at the bottom of the page.",
 		10, 90, 5, function(v) return v .. "%" end, Repaint)
 	StzxUI:AddSlider(page, self, "tintHeight", "Height", "How far up the page the glow reaches.",
 		20, 100, 5, function(v) return v .. "%" end, Repaint)
-	ns.QuestHelpers.Settings(page, self)
-	StzxUI:AddHeader(page, "Party quest status")
-	StzxUI:AddCheckbox(page, self, "partyStatus", "Show who in my party is on a quest",
-		"A small panel beside the quest giver's window and the quest log's detail page, while you're in a party. "
-		.. "The quest log one has Share and Share all buttons. /stzx shareall shares every quest you can.",
+	StzxUI:EndSub(page)
+	StzxUI:AddHeader(page, "Party and loot", nil, "Extras")
+	StzxUI:AddCheckbox(page, self, "partyStatus", "Party quest status",
+		"In a party, a panel by the quest dialog and quest log shows who has the quest, with Share and Share all. "
+		.. "/stzx shareall shares every quest you can.",
 		function() if ns.PartyQuests then ns.PartyQuests.RefreshAll() end end)
-	StzxUI:AddHeader(page, "Quest item sparkles")
-	StzxUI:AddCheckbox(page, self, "sparkles", "Keep quest items sparkling",
-		"Graphics presets switch the loot sparkle off; this keeps it on. Quest givers sparkle too: the game uses one setting for both.",
+	StzxUI:AddCheckbox(page, self, "sparkles", "Loot sparkles",
+		"Keep quest items and quest givers sparkling even when graphics presets turn it off.",
 		SetSparkles)
 end
 

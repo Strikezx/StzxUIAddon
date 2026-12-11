@@ -166,6 +166,8 @@ function Frame:Click(button) if self.scripts.OnClick then self.scripts.OnClick(s
 function Frame:EnableKeyboard(v) self.keyboard = v end
 function Frame:SetPropagateKeyboardInput(v) self.propagate = v end
 function Frame:GetStringHeight() return 14 end
+function Frame:GetStringWidth() return #(self.text or "") * 7 end
+function Frame:SetSpacing(n) self.spacing = n end
 function Frame:HighlightText() self.highlighted = true end
 function Frame:SetFocus() self.focused = true end
 function Frame:SetCursorPosition(n) self.cursor = n end
@@ -1107,7 +1109,7 @@ local Social, Info = StzxUI:GetModule("Social"), StzxUI:GetModule("Info")
 check(StzxUI.version == "dev", "version placeholder shows as dev")
 check(Social.enabled and Info.enabled, "Social and Info started")
 check(log.registered == "StzxUI", "settings registered at login")
-check(Category("Social") and Category("Info & Data Bars") and Category("Profiles"), "Social, Info & Data Bars and Profiles pages exist")
+check(Category("Social") and Category("Info Bar") and Category("Profiles"), "Social, Info Bar and Profiles pages exist")
 do -- The Social page is split into three headed parts.
 	local headers = {}
 	for _, page in ipairs(StzxUI.optionPages) do
@@ -1170,12 +1172,12 @@ check(stats.text.font.size == 18 and infoBar.h == 30 and stats.w == 12.5 * 18, "
 log.settings.STZXUI_INFO_BARLENGTH:SetValue(50)
 check(infoBar.w == SCREEN_W / 2 and infoBar.ends[1].shown and StzxUI.movers.InfoBar.w == SCREEN_W / 2,
 	"shorter bar: ends get an accent line, its box follows")
-log.settings.STZXUI_INFO_BARSTATS:SetValue("LEFT")
+log.settings.STZXUI_INFO_STATS:SetValue("LEFT")
 check(stats.points[1].point == "LEFT" and stats.points[1].rel == infoBar, "a readout can move to the bar's left")
-log.settings.STZXUI_INFO_BARCOORDS:SetValue("LEFT")
+log.settings.STZXUI_INFO_COORDS:SetValue("LEFT")
 check(coords.points[1].x < stats.points[1].x and stats.points[1].x - coords.points[1].x >= coords.w, "two on one side sit side by side, not on top of each other")
-log.settings.STZXUI_INFO_SHOWCOORDS:SetValue(false)
-log.settings.STZXUI_INFO_SHOWCOORDS:SetValue(true)
+log.settings.STZXUI_INFO_COORDS:SetValue("OFF")
+log.settings.STZXUI_INFO_COORDS:SetValue("LEFT")
 check(coords.points[1].point == "LEFT", "...and stay put through hide and show")
 -- Off: each readout on its own again, sized by the text size.
 log.settings.STZXUI_INFO_TOPBAR:SetValue(false)
@@ -1184,8 +1186,8 @@ check(not infoBar:IsShown() and stats.points[1].rel == StzxUI.movers.InfoStats a
 check(StzxUI.movers.InfoStats.isShown() and StzxUI.movers.InfoStats.w == 170 * 1.8, "...and movable on their own again")
 -- The rest of the tests use the readouts on their own at the old size.
 log.settings.STZXUI_INFO_TEXTSIZE:SetValue(10)
-log.settings.STZXUI_INFO_BARSTATS:SetValue("RIGHT")
-log.settings.STZXUI_INFO_BARCOORDS:SetValue("CENTER")
+log.settings.STZXUI_INFO_STATS:SetValue("RIGHT")
+log.settings.STZXUI_INFO_COORDS:SetValue("CENTER")
 log.settings.STZXUI_INFO_BARLENGTH:SetValue(100)
 check(stats.w == 170 and stats.h == 20, "text size 10: the old size")
 
@@ -1197,9 +1199,9 @@ mapPos = { 0.4523, 0.6781 }; for _, t in ipairs(tickers) do t.fn(t) end
 check(coords.text.text == "45.2, 67.8", "coordinates shown to one decimal")
 mapPos = nil; for _, t in ipairs(tickers) do t.fn(t) end
 check(coords.text.text == "--, --", "coordinates blank where the game hides them")
-log.settings.STZXUI_INFO_SHOWCOORDS:SetValue(false)
+log.settings.STZXUI_INFO_COORDS:SetValue("OFF")
 check(not coords.shown and tickers[#tickers].fn ~= nil, "coordinates hide when switched off")
-log.settings.STZXUI_INFO_SHOWCOORDS:SetValue(true)
+log.settings.STZXUI_INFO_COORDS:SetValue("CENTER")
 check(coords.shown, "and come back when switched on")
 
 ---------------------------------------------------------------------------
@@ -1301,10 +1303,10 @@ check(DialogShown() and DialogText():find("every StzxUI frame", 1, true), "Reset
 DialogAccept()
 check(next(StzxUI.profile.positions) == nil and not DialogShown(), "Reset all clears every position")
 
-log.settings.STZXUI_INFO_SHOWSTATS:SetValue(false)
+log.settings.STZXUI_INFO_STATS:SetValue("OFF")
 StzxUI:ExitMoveMode(); StzxUI:EnterMoveMode()
 check(not statsHolder.overlay.shown and StzxUI.movers.InfoCoords.overlay.shown, "hidden readouts have no box")
-log.settings.STZXUI_INFO_SHOWSTATS:SetValue(true)
+log.settings.STZXUI_INFO_STATS:SetValue("RIGHT")
 
 Fire("PLAYER_REGEN_DISABLED")
 check(not StzxUI.moveMode and not StzxUIMoveToolbar.shown and not StzxUI.movers.InfoCoords.overlay.shown, "combat closes move mode")
@@ -1435,7 +1437,7 @@ log.settings.STZXUI_SECTION_THREATMETER:SetValue(false)
 log.settings.STZXUI_SECTION_FLIGHTTIMER:SetValue(false)
 log.settings.STZXUI_SECTION_SWINGTIMER:SetValue(false)
 Reload()
-check(not StzxUI:GetModule("Info").active and StzxUI.movers.InfoStats == nil and not Category("Info & Data Bars"), "Info stays off: no frames, no page")
+check(not StzxUI:GetModule("Info").active and StzxUI.movers.InfoStats == nil and not Category("Info Bar"), "Info stays off: no frames, no page")
 check(log.settings.STZXUI_SECTION_INFO:GetValue() == false, "its switch shows off")
 do -- Blizzard Frames is off too: move mode's options still show, once, on Moving Frames.
 	local count = 0
@@ -1765,15 +1767,14 @@ check(PA[1].count.points[1].point == "BOTTOMRIGHT" and PA[1].count.points[1].x <
 log.settings.STZXUI_UNITFRAMESPLAYER_AURASPACING:SetValue(4)
 check(PA[2].points[1].x == 28, "space between icons is adjustable")
 log.settings.STZXUI_UNITFRAMESPLAYER_AURASPACING:SetValue(1)
-log.settings.STZXUI_UNITFRAMESTARGET_ONLYMINE:SetValue(true)
+log.settings.STZXUI_UNITFRAMESTARGET_AURAS:SetValue("MINEBUFFS")
 check(Shown(TA) == 2 and TA[1].auraInstanceID == 11 and TA[2].auraInstanceID == 13, "only my debuffs (buffs still shown)")
-log.settings.STZXUI_UNITFRAMESTARGET_ONLYMINE:SetValue(false)
-log.settings.STZXUI_UNITFRAMESTARGET_SHOWBUFFS:SetValue(false)
+log.settings.STZXUI_UNITFRAMESTARGET_AURAS:SetValue("ALL")
+log.settings.STZXUI_UNITFRAMESTARGET_AURAS:SetValue("DEBUFFS")
 check(Shown(TA) == 2, "buffs can be hidden")
-log.settings.STZXUI_UNITFRAMESTARGET_SHOWDEBUFFS:SetValue(false)
+log.settings.STZXUI_UNITFRAMESTARGET_AURAS:SetValue("NONE")
 check(Shown(TA) == 0, "debuffs can be hidden too")
-log.settings.STZXUI_UNITFRAMESTARGET_SHOWBUFFS:SetValue(true)
-log.settings.STZXUI_UNITFRAMESTARGET_SHOWDEBUFFS:SetValue(true)
+log.settings.STZXUI_UNITFRAMESTARGET_AURAS:SetValue("ALL")
 log.settings.STZXUI_UNITFRAMESPLAYER_AURASIZE:SetValue(30)
 check(PA[1].w == 30 and PA[1].count.font.size == 11 and PA[1].cooldown.countdownText.font.size == 12,
 	"icon size option: numbers grow with the icon")
@@ -1840,7 +1841,7 @@ local F, TT, PET = StzxUIFocusFrame, StzxUITargetTargetFrame, StzxUIPetFrame
 check(F and TT and PET and F.unitWatch and TT.unitWatch and PET.unitWatch, "focus, target-of-target and pet frames, shown only when the unit exists")
 check(StzxUIFocusFrameCastBar and StzxUI.movers.FocusCastBar and not StzxUI.movers.TargetTargetCastBar, "focus has a cast bar; small frames don't")
 check(TT.w == 130 and F.w == 230, "target-of-target is compact")
-check(log.settings.STZXUI_UNITFRAMESFOCUS_ONLYMINE and not log.settings.STZXUI_UNITFRAMESPET_CASTBAR, "per-frame options fit each frame")
+check(log.settings.STZXUI_UNITFRAMESFOCUS_AURAS and not log.settings.STZXUI_UNITFRAMESPET_CASTBAR, "per-frame options fit each frame")
 check(not TT.portrait.shown and TT.healthText.text ~= nil, "small frames start without a portrait")
 units.focus = { name = "Defias Pillager", isPlayer = false }
 unitState.focus = { hp = 300, hpMax = 600, reaction = 2, level = 15 }
@@ -1885,7 +1886,7 @@ check(PH.stateDriver.condition:find("[group:party] show", 1, true) and RH.stateD
 check(PH[1].configCode:find("SetWidth(150)", 1, true) and PH[1].configCode:find("togglemenu", 1, true),
 	"buttons get their size and click actions in secure code")
 check(PH.parent == StzxUIPartyFrames and StzxUIPartyFrames.h == 5 * 36 + 4 * 6, "header sits in a movable box sized for a full party")
-check(Category("Party & Raid") and log.settings.STZXUI_GROUPPARTY_ONLYDISPELLABLE, "Party & Raid options page")
+check(Category("Party & Raid") and log.settings.STZXUI_GROUPPARTY_DEBUFFS, "Party & Raid options page")
 check(not blizzard.PartyFrame:IsVisible(), "Blizzard's party frames hidden")
 
 -- Join a party.
@@ -1979,7 +1980,7 @@ do -- Click-casting: a spell per click, on every party and raid button (secure a
 	local choices
 	for _, page in ipairs(StzxUI.optionPages) do
 		for _, item in ipairs(page.items) do
-			if item.label == "Shift + left-click" then choices = item.choices() end
+			if item.label == "Shift + Left" then choices = item.choices() end
 		end
 	end
 	local spells = {}
@@ -2223,7 +2224,7 @@ unitState.player.level, unitState.player.xp, unitState.player.xpMax = 18, nil, n
 	-- Layer: read from creatures' IDs.
 	check(InfoMod.LayerFromGUID("Creature-0-4372-0-48-1234-0000AB12") == 48 and InfoMod.LayerFromGUID("Player-4372-0ABC") == nil,
 		"layer number read from a creature's ID (not a player's)")
-	log.settings.STZXUI_INFO_SHOWLAYER:SetValue(true)
+	log.settings.STZXUI_INFO_LAYER:SetValue("CENTER")
 	check(R.layer.shown and R.layer.text.text == "Layer --", "layer readout (off by default): nothing read yet")
 	local savedTarget = unitState.target
 	unitState.target = { guid = "Creature-0-4372-0-48-1234-0000AB12" }
@@ -2242,7 +2243,7 @@ unitState.player.level, unitState.player.xp, unitState.player.xpMax = 18, nil, n
 	units.target = nil
 	TickAll(tickers)
 	check(R.layer.text.text == "Layer --", "...a new zone reads it afresh")
-	log.settings.STZXUI_INFO_SHOWLAYER:SetValue(false)
+	log.settings.STZXUI_INFO_LAYER:SetValue("OFF")
 	-- In the bar: the new ones sit beside the old ones without overlapping.
 	local rightmost = R.stats.points[1]
 	check(rightmost.point == "RIGHT" and R.gold.points[1].point == "RIGHT" and R.gold.points[1].x < rightmost.x,
@@ -2542,7 +2543,7 @@ StzxUIFishingDB = nil
 StartGame(nil)
 local Fish = StzxUI:GetModule("Fishing")
 local readout = StzxUIFishing
-check(Fish.enabled and Category("Fishing") and StzxUI.movers.Fishing, "Fishing section, options page and a mover")
+check(Fish.enabled and Category("Helpers") and StzxUI.movers.Fishing, "Fishing section, options page and a mover")
 check(not readout.shown, "no pole: no readout")
 fishing.pole = true
 Fire("PLAYER_EQUIPMENT_CHANGED")
@@ -2756,7 +2757,7 @@ Reload()
 StartGame(nil)
 local AB = StzxUI:GetModule("ActionBars")
 local b1, b2, b3, pet = ActionButton1, ActionButton2, ActionButton3, PetActionButton1
-check(AB.enabled and Category("Action Bars") and #AB.Buttons() == 13, "Action Bars section restyles every bar's buttons")
+check(AB.enabled and Category("Bars, Map & Bags") and #AB.Buttons() == 13, "Action Bars section restyles every bar's buttons")
 check(b1.NormalTexture.alpha == 0 and not b1.SlotArt.shown and b1.icon.removedMask == b1.IconMask
 	and b1.icon.texCoord[1] == 0.08, "Blizzard's rounded art gone; square, cropped icon")
 check(b1.icon.points[1].x == 1 and b1.PushedTexture.colour[4] == 0.35 and b1.CheckedTexture.colour[1] == StzxUI.ACCENT.r,
@@ -3313,7 +3314,7 @@ containers, gear, StzxUIInventoryDB = {}, {}, nil
 ---------------------------------------------------------------------------
 StartGame(nil)
 local MM = StzxUI:GetModule("Minimap")
-check(MM.enabled and Category("Minimap"), "Minimap section and page")
+check(MM.enabled and Category("Bars, Map & Bags"), "Minimap section and page")
 check(Minimap.mask == "Interface\\Buttons\\WHITE8x8" and MinimapCompassTexture.alpha == 0, "square, round frame art hidden")
 check(GetMinimapShape() == "SQUARE", "minimap-button addons are told it's square")
 check(Minimap.ZoomIn.alpha == 0 and Minimap.ZoomIn.mouseEnabled == false, "zoom buttons hidden")
@@ -3931,10 +3932,39 @@ check(helpText:find("/stzx move", 1, true) and helpText:find("/stzx profile", 1,
 SlashCmdList.STZXUI("")
 local OW = StzxUIOptions
 check(OW and OW.shown and OW.pageTitle.text == "General", "/stzx opens StzxUI's own window on General")
+check(OW.pageText.text == "Colours, chat notices and the login splash.", "each page has a one-line description")
 local titles = {}
 for i, b in ipairs(OW.pageButtons) do titles[i] = b.entry.title end
-check(titles[1] == "General" and titles[2] == "Sections" and titles[3] == "Profiles" and titles[4] == "Unit Frames"
+check(titles[1] == "General" and titles[2] == "Modules" and titles[3] == "Profiles" and titles[4] == "Unit Frames"
 	and #titles >= 12, "pages in tab order: General's three first, then Frames' pages")
+;(function() -- (its own function: the main chunk is at Lua's 200-local limit)
+-- Find a shown row by its label.
+local function RowFor(label)
+	for _, f in ipairs(frames) do
+		if f.item and f.item.label == label and f.shown and f.parent == OW.content then return f end
+	end
+end
+local function Pills()
+	local list = {}
+	for _, f in ipairs(frames) do
+		if f.parent == OW.pills and f.shown and f.section then list[#list + 1] = f end
+	end
+	table.sort(list, function(a, b) return (a.points[1].y > b.points[1].y) or (a.points[1].y == b.points[1].y and a.points[1].x < b.points[1].x) end)
+	return list
+end
+local function PillNames()
+	local names = {}
+	for _, pill in ipairs(Pills()) do names[#names + 1] = pill.section end
+	return table.concat(names, ",")
+end
+local function Entry(title)
+	for _, b in ipairs(OW.pageButtons) do if b.entry.title == title then return b.entry end end
+end
+local function SectionNames(title)
+	local names = {}
+	for _, section in ipairs(StzxUI.OptionSections(Entry(title))) do names[#names + 1] = section.name end
+	return table.concat(names, ",")
+end
 do -- Tabs along the top; the sidebar lists the open tab's pages only.
 	local byTitle, tabs = {}, {}
 	for _, b in ipairs(OW.pageButtons) do byTitle[b.entry.title] = b end
@@ -3943,21 +3973,22 @@ do -- Tabs along the top; the sidebar lists the open tab's pages only.
 	check(tabs.General.shown and tabs.Frames.shown and tabs.History.shown
 		and tabs.Frames.points[1].x > tabs.General.points[1].x and tabs.Look.points[1].x > tabs.Frames.points[1].x,
 		"tabs in a row along the top: General, Frames, Look ...")
-	check(tabs.General.points[1].x == 180 and tabs.History.points[1].x + tabs.History.w <= OW.w,
+	check(tabs.General.points[1].x == 190 and tabs.History.points[1].x + tabs.History.w <= OW.w,
 		"tabs start in line with the sidebar's edge and the last one fits inside the window")
-	check(OW.w == 820 and OW.w - (tabs.History.points[1].x + tabs.History.w) >= 30,
-		"the window is wide enough to leave room right of the last tab")
+	check(OW.w == 960 and OW.h == 640, "a roomier window (960 x 640)")
 	local rounded = 0
 	for _, region in ipairs({ tabs.Frames:GetRegions() }) do
 		if region.texture and tostring(region.texture):find("tab%-rounded%.png") then rounded = rounded + 1 end
 	end
 	check(rounded == 3 and tostring(tabs.Frames.selected.texture):find("tab%-rounded%.png"),
 		"tabs are drawn with the rounded-top texture (base, hover, open)")
-	check(StzxUI.Skin.IsSkinned(OW.moveButton) and StzxUI.Skin.IsSkinned(OW.testButton) and StzxUI.Skin.IsSkinned(OW.search),
-		"Move mode, Test frames and the search box wear StzxUI's look")
+	check(StzxUI.Skin.IsSkinned(OW.moveButton) and StzxUI.Skin.IsSkinned(OW.testButton) and StzxUI.Skin.IsSkinned(OW.search)
+		and StzxUI.Skin.IsSkinned(OW.reloadButton), "Move mode, Test frames, Reload UI and the search box wear StzxUI's look")
+	check(OW.profile.text:find("Default", 1, true), "the sidebar's foot names the profile")
 	check(tabs.General.selected.shown and not tabs.Frames.selected.shown, "the General tab is open")
-	check(byTitle.General.shown and byTitle.Sections.shown and byTitle.Profiles.shown and not byTitle.Skins.shown
+	check(byTitle.General.shown and byTitle.Modules.shown and byTitle.Profiles.shown and not byTitle.Skins.shown
 		and not byTitle["Unit Frames"].shown, "the sidebar shows only General's pages")
+	check(byTitle.General.mark.shown and not byTitle.Modules.mark.shown, "an accent bar marks the open page")
 	StzxUI:ShowOptionsPage("Nameplates")
 	check(tabs.Frames.selected.shown and not tabs.General.selected.shown and byTitle.Nameplates.shown
 		and byTitle["Unit Frames"].shown and not byTitle.General.shown, "opening a page opens its tab (Frames)")
@@ -3966,42 +3997,77 @@ do -- Tabs along the top; the sidebar lists the open tab's pages only.
 		"a tab opens on its first page")
 	local lowest = 0
 	for _, b in ipairs(OW.pageButtons) do if b.shown then lowest = math.min(lowest, b.points[1].y) end end
-	check(lowest > -(OW.h - 70 - 24), "...and the biggest tab's list fits above the Move mode and Test frames buttons")
+	check(lowest > -(OW.h - 80), "...and the biggest tab's list fits above the profile and Reload UI")
 	StzxUI:ShowOptionsTab("Frames")
 	check(OW.pageTitle.text == "Nameplates", "...and each tab remembers the page you had open in it")
 	Script(tabs.Look, "OnClick")
-	check(tabs.Look.selected.shown and byTitle["Info & Data Bars"].shown and not byTitle.Welcome,
-		"clicking a tab opens it; Look has Info & Data Bars, Welcome is no page of its own")
-	-- Moved options: Welcome on General; move mode with the Blizzard windows and frames.
-	local function Headers(title)
-		local list = {}
-		for _, b in ipairs(OW.pageButtons) do
-			if b.entry.title == title then
-				for _, item in ipairs(b.entry.items) do
-					if item.kind == "header" then list[#list + 1] = item.label end
-				end
-			end
-		end
-		return table.concat(list, ",")
+	check(tabs.Look.selected.shown and byTitle["Info Bar"].shown and not byTitle.Welcome,
+		"clicking a tab opens it; Look has the Info Bar, Welcome is no page of its own")
+	-- Fewer sidebar pages: small ones joined bigger ones as section tabs.
+	for _, gone in ipairs({ "Sections", "Info & Data Bars", "Rare Alerts", "Action Bars", "Minimap", "Bags", "Fishing",
+		"Reminders", "Threat Meter", "World PvP", "Battlegrounds", "Moving Windows", "Blizzard Frames", "Info" }) do
+		check(not byTitle[gone], "no page of its own any more: " .. gone)
 	end
-	check(Headers("General") == "General,Welcome screen", "General page: General, then the welcome screen")
-	check(Headers("Moving Frames") == "Blizzard's windows,Move mode,Blizzard frames in move mode",
-		"Moving Frames page: Blizzard's windows, move mode, Blizzard frames, in that order")
-	check(not byTitle["Moving Windows"] and not byTitle["Blizzard Frames"] and not byTitle.Info,
-		"the old Moving Windows, Blizzard Frames and Info pages are gone")
-	check(Headers("Combat") == "Combat timer,Pet,Taunts, interrupts and other cooldowns,Healers' mana,Threat,"
-		.. "Threat meter,Threat warning,Swing timer,Marker wheel", "Combat page: the threat meter's parts follow Combat's Threat part, then the swing timer and the marker wheel")
-	check(Headers("PvP") == "Enemies nearby,Kill on sight,Battlegrounds", "PvP page: World PvP's parts, then Battlegrounds")
-	check(not byTitle["Threat Meter"] and not byTitle["World PvP"] and not byTitle.Battlegrounds,
-		"the old Threat Meter, World PvP and Battlegrounds pages are gone")
+	check(SectionNames("Bars, Map & Bags") == "Action Bars,Minimap,Bags", "Bars, Map & Bags: Action Bars, Minimap, Bags tabs")
+	check(SectionNames("Helpers") == "Convenience,Reminders,Fishing", "Helpers: Convenience, Reminders, Fishing tabs")
+	check(SectionNames("Combat") == "General,Threat,Swing Timer,Marker Wheel", "Combat: General, Threat, Swing Timer, Marker Wheel")
+	check(SectionNames("PvP") == "World PvP,Battlegrounds", "PvP: World PvP, then Battlegrounds")
+	check(SectionNames("Moving Frames") == "Windows,Move Mode,Blizzard Frames", "Moving Frames: Windows, Move Mode, Blizzard Frames")
+	check(SectionNames("General") == "General,Splash", "General: General, then the splash")
+	check(SectionNames("Party & Raid") == "General,Party,Raid,Click-casting", "Party & Raid: General, Party, Raid, Click-casting")
+	local threatCards = {}
+	for _, section in ipairs(StzxUI.OptionSections(Entry("Combat"))) do
+		if section.name == "Threat" then
+			for _, card in ipairs(section.cards) do threatCards[#threatCards + 1] = card.header.label end
+		end
+	end
+	check(table.concat(threatCards, ",") == "Threat check,Threat meter,Aggro warning", "Combat's Threat tab holds three cards")
 	StzxUI:ShowOptionsPage("General")
 end
--- Find a shown row by its label.
-local function RowFor(label)
-	for _, f in ipairs(frames) do
-		if f.item and f.item.label == label and f.shown and f.parent == OW.content then return f end
-	end
-end
+
+-- Section tabs (pills) and cards.
+StzxUI:ShowOptionsPage("Unit Frames")
+check(PillNames() == "General,HUD,Player,Target,Focus,ToT,Pet", "Unit Frames: a section tab per part")
+check(Pills()[1].selected and StzxUI:OptionsSection() == "General" and RowFor("Frame style") and not RowFor("Portrait"),
+	"the first section shows; the others wait behind their tabs")
+for _, pill in ipairs(Pills()) do if pill.section == "Target" then Script(pill, "OnClick") end end
+check(StzxUI:OptionsSection() == "Target" and RowFor("Enable") and RowFor("Combo points") and RowFor("Threat"),
+	"clicking a section tab shows its card")
+check(RowFor("Combo points").line.shown and not RowFor("Enable").line.shown,
+	"options under a switch are indented with an accent line (fly-out)")
+check(RowFor("Combo points").desc.text == "Five pips under the frame; the fifth is red.", "a grey line under each option says what it does")
+-- Fly-outs: switching off hides what's under it.
+local enable = RowFor("Enable")
+check(enable.check.track and enable.check.knob, "switches are slide switches (a track and a knob)")
+enable.check:SetChecked(false)
+Script(enable.check, "OnClick")
+check(StzxUIDB.profiles.Default.modules.UnitFrames.target.enabled == false and not RowFor("Combo points")
+	and not RowFor("Portrait"), "a switch off: its options fold away")
+if DialogShown() then StzxUIDialog:Hide() end
+RowFor("Enable").check:SetChecked(true)
+Script(RowFor("Enable").check, "OnClick")
+if DialogShown() then StzxUIDialog:Hide() end
+check(RowFor("Combo points") and RowFor("Portrait"), "...and fly out again when it's on")
+-- Merged dropdown: Auras writes the old switches.
+local auras = RowFor("Auras")
+check(auras and auras.button.text == "Buffs and debuffs", "Auras: one dropdown for buffs, debuffs and only mine")
+Script(auras.button, "OnClick")
+local tdb = StzxUIDB.profiles.Default.modules.UnitFrames.target
+check(RowFor("Auras").button.text == "Buffs and my debuffs" and tdb.onlyMine == true and tdb.showBuffs == true
+	and tdb.showDebuffs == true, "...picking one writes the saved switches as before")
+log.settings.STZXUI_UNITFRAMESTARGET_AURAS:SetValue("NONE")
+StzxUI:RefreshOptionsWindow()
+check(tdb.showBuffs == false and tdb.showDebuffs == false and not RowFor("Icon size"), "None: aura size and position fold away")
+log.settings.STZXUI_UNITFRAMESTARGET_AURAS:SetValue("ALL")
+-- The HUD card only offers its options while a HUD style is picked.
+for _, pill in ipairs(Pills()) do if pill.section == "HUD" then Script(pill, "OnClick") end end
+check(not RowFor("Weight"), "HUD tab with Classic frames: no HUD options, just the card saying how to get them")
+StzxUIDB.profiles.Default.modules.UnitFrames.hudStyle = "ARCS"
+StzxUI:RefreshOptionsWindow()
+check(RowFor("Weight") and RowFor("Spread") and not RowFor("Target auras") == false, "a HUD style picked: its options show")
+StzxUIDB.profiles.Default.modules.UnitFrames.hudStyle = "CLASSIC"
+
+-- Writes go through the same settings as Blizzard's panel.
 StzxUI:ShowOptionsPage("Nameplates")
 local widthRow = RowFor("Width")
 check(OW.pageTitle.text == "Nameplates" and widthRow and widthRow.slider.value == StzxUIDB.profiles.Default.modules.Nameplates.width,
@@ -4009,23 +4075,34 @@ check(OW.pageTitle.text == "Nameplates" and widthRow and widthRow.slider.value =
 Script(widthRow.slider, "OnValueChanged", 150, true)
 check(StzxUIDB.profiles.Default.modules.Nameplates.width == 150 and log.settings.STZXUI_NAMEPLATES_WIDTH:GetValue() == 150,
 	"slider writes through the same setting as Blizzard's panel")
-local outline = RowFor("Outline my target")
-outline.check:SetChecked(false)
-Script(outline.check, "OnClick")
-check(StzxUIDB.profiles.Default.modules.Nameplates.targetOutline == false, "checkbox writes through too")
+check(widthRow.value.text == "150", "...and shows its value in the box beside it")
 log.settings.STZXUI_NAMEPLATES_HEALTHTEXT:SetValue("PERCENT")
 local ht = RowFor("Health text")
 Script(ht.button, "OnClick")
 check(StzxUIDB.profiles.Default.modules.Nameplates.healthText == "NUMBER" and RowFor("Health text").button.text == "Number",
 	"dropdown picks the next choice (the game's pop-up menu in game)")
-StzxUI:ShowOptionsPage("Sections")
-check(RowFor("Fishing") and RowFor("Fishing").check.checked, "Sections page: a switch per section")
-OW.search:SetText("cast bar")
+for _, pill in ipairs(Pills()) do if pill.section == "Combat" then Script(pill, "OnClick") end end
+local outline = RowFor("Target outline")
+outline.check:SetChecked(false)
+Script(outline.check, "OnClick")
+check(StzxUIDB.profiles.Default.modules.Nameplates.targetOutline == false, "switch writes through too")
+StzxUI:ShowOptionsPage("Modules")
+check(PillNames() == "Frames,Look,Gameplay,PvP & History", "Modules page: a tab per group")
+for _, pill in ipairs(Pills()) do if pill.section == "Gameplay" then Script(pill, "OnClick") end end
+check(RowFor("Fishing") and RowFor("Fishing").check.checked, "Modules page: a switch per module")
+-- Search: every page, fly-outs included; a result's card title opens its page and section.
+OW.search:SetText("combo points")
 Script(OW.search, "OnTextChanged")
-check(OW.pageTitle.text:find("Search: ", 1, true) and RowFor("Cast bar height") and RowFor("Show the player cast bar"),
-	"search finds options on every page")
-OW.search:SetText("")
-Script(OW.search, "OnTextChanged")
+check(OW.pageTitle.text:find("Search: ", 1, true) and RowFor("Combo points"), "search finds options on every page")
+local jump
+for _, f in ipairs(frames) do
+	if f.parent == OW.content and f.shown and f.jump and f.jump.page == "Unit Frames" then jump = f end
+end
+check(jump and jump.title.text == "Unit Frames  >  Target frame", "a result card is titled page > card (the section too when the card's name doesn't say it)")
+Script(jump.jump, "OnClick")
+check(OW.pageTitle.text == "Unit Frames" and StzxUI:OptionsSection() == "Target" and OW.search:GetText() == "",
+	"...and clicking it opens that page on that section")
+end)()
 StzxUI:ShowOptionsPage("General")
 -- Esc > Options > AddOns > StzxUI: a welcome page with a way into the window.
 local landing = Category("StzxUI").frame
@@ -4066,7 +4143,7 @@ local all = table.concat(landingText, " | ")
 check(all:find("Version: development copy") and all:find("Unit frames, party"),
 	"welcome page: version and what StzxUI does")
 check(not all:find("Stzx|rUI", 1, true), "...and no text title left behind")
-check(all:find("Sections on:|r Social, Info"), "...and which sections are on")
+check(all:find("Modules on:|r Social, Info"), "...and which modules are on")
 -- The options window's title bar carries the same brand art.
 local owBrandTex = hasWordmark(StzxUIOptions.brand)
 check(owBrandTex and (owBrandTex.vertex[1] - StzxUI.ACCENT.r) ^ 2 < 1e-6,
@@ -5215,14 +5292,13 @@ end)()
 	check(#T.auraContainer.buttons == 0, "...and still no icons of the frame's own")
 
 	-- Settings.
-	log.settings.STZXUI_UNITFRAMESTARGET_ONLYMINE:SetValue(true)
+	log.settings.STZXUI_UNITFRAMESTARGET_AURAS:SetValue("MINEBUFFS")
 	check(tr.groups.debuffs.filter == "HARMFUL|PLAYER", "target: only my debuffs")
-	log.settings.STZXUI_UNITFRAMESPLAYER_SHOWBUFFS:SetValue(false)
+	log.settings.STZXUI_UNITFRAMESPLAYER_AURAS:SetValue("DEBUFFS")
 	check(not pr.groups.buffs.enabled and pr.groups.debuffs.enabled, "buffs off: that group off")
-	log.settings.STZXUI_UNITFRAMESPLAYER_SHOWDEBUFFS:SetValue(false)
+	log.settings.STZXUI_UNITFRAMESPLAYER_AURAS:SetValue("NONE")
 	check(not pr.enabled and not pr.shown, "both off: the row stops")
-	log.settings.STZXUI_UNITFRAMESPLAYER_SHOWDEBUFFS:SetValue(true)
-	log.settings.STZXUI_UNITFRAMESPLAYER_SHOWBUFFS:SetValue(true)
+	log.settings.STZXUI_UNITFRAMESPLAYER_AURAS:SetValue("ALL")
 	log.settings.STZXUI_UNITFRAMESPLAYER_AURAPOSITION:SetValue("BELOW")
 	check(pr.flowAnchor == "TOPLEFT" and pr.growth[2] == -1 and pr.points[1].point == "TOPLEFT", "below the frame: grows down")
 	log.settings.STZXUI_UNITFRAMESPLAYER_AURASPACING:SetValue(3)
@@ -5269,12 +5345,12 @@ end)()
 	before = lr.refreshes
 	Fire("UNIT_AURA", "party2")
 	check(lr.refreshes == before, "...but a debuff change is left to the game (no refresh from StzxUI)")
-	log.settings.STZXUI_GROUPPARTY_ONLYDISPELLABLE:SetValue(true)
+	log.settings.STZXUI_GROUPPARTY_DEBUFFS:SetValue("DISPEL")
 	check(lr.groups.debuffs.filter == "HARMFUL|RAID", "\"only debuffs I can remove\" reaches the row")
-	log.settings.STZXUI_GROUPPARTY_SHOWDEBUFFS:SetValue(false)
+	log.settings.STZXUI_GROUPPARTY_DEBUFFS:SetValue("NONE")
 	log.settings.STZXUI_GROUPPARTY_DISPELBORDER:SetValue(false)
 	check(not lr.enabled and not lr.shown, "debuffs and dispel glow off: the row stops")
-	log.settings.STZXUI_GROUPPARTY_SHOWDEBUFFS:SetValue(true)
+	log.settings.STZXUI_GROUPPARTY_DEBUFFS:SetValue("DISPEL")
 	log.settings.STZXUI_GROUPPARTY_DISPELBORDER:SetValue(true)
 	check(lr.enabled, "...and on again")
 
@@ -5349,12 +5425,12 @@ end)()
 	check(not edge.mouseEnabled and #edge.dispelTextures == 4 and edge.allPointsOf == liala
 		and edge.dispelTextures[1].options.showWithoutDispelType == false,
 		"...four edges round the cell, tinted by debuff type, never in the way of clicks")
-	log.settings.STZXUI_GROUPPARTY_SHOWDEBUFFS:SetValue(false)
+	log.settings.STZXUI_GROUPPARTY_DEBUFFS:SetValue("NONE")
 	check(liala.auraRow.enabled and not liala.auraRow.groups.debuffs.enabled and slot.enabled,
 		"debuff icons off: the glow keeps working on its own")
 	log.settings.STZXUI_GROUPPARTY_DISPELBORDER:SetValue(false)
 	check(not liala.auraRow.enabled, "...glow off too: the row stops")
-	log.settings.STZXUI_GROUPPARTY_SHOWDEBUFFS:SetValue(true)
+	log.settings.STZXUI_GROUPPARTY_DEBUFFS:SetValue("DISPEL")
 	log.settings.STZXUI_GROUPPARTY_DISPELBORDER:SetValue(true)
 	check(liala.auraRow.enabled and slot.enabled, "...and back")
 

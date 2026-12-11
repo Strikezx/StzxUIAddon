@@ -22,7 +22,7 @@ local Battlegrounds = StzxUI:NewModule("Battlegrounds", ADDON_NAME, {
 	keep = 200,        -- matches kept
 }, {
 	title = "Battlegrounds",
-	description = "Notes how each battleground went; /stzx bg shows win rates and averages.",
+	description = "Battleground match history; /stzx bg shows win rates and averages.",
 })
 ns.Battlegrounds = Battlegrounds
 
@@ -145,13 +145,15 @@ function Battlegrounds.Show()
 end
 
 function Battlegrounds:OnInitialize()
-	local page = StzxUI:AddSettingsPage("PvP") -- shared with World PvP (before this part)
-	StzxUI:AddHeader(page, "Battlegrounds")
-	StzxUI:AddCheckbox(page, self, "record", "Note how each battleground went",
-		"When a match ends: the battleground, win or loss, killing blows, honourable kills, deaths, honour.")
-	StzxUI:AddCheckbox(page, self, "announce", "Say in chat when one is noted", nil)
-	StzxUI:AddButton(page, "This character's history", "Show", Battlegrounds.Show,
-		"Win rate and averages per battleground, and your last matches. Also /stzx bg.")
+	local page = StzxUI:AddSettingsPage("PvP", "Nearby enemies, a kill-on-sight list, and battleground history.") -- shared with World PvP
+	StzxUI:AddHeader(page, "Battlegrounds", nil, "Battlegrounds")
+	local record = StzxUI:AddCheckbox(page, self, "record", "Match history",
+		"Save each match: battleground, win or loss, killing blows, honorable kills, deaths and honor.")
+	StzxUI:Sub(page, record)
+	StzxUI:AddCheckbox(page, self, "announce", "Report in chat", "Say in chat when a match is saved.")
+	StzxUI:EndSub(page)
+	StzxUI:AddButton(page, "History", "Show", Battlegrounds.Show,
+		"Win rate and averages per battleground and your recent matches. Also /stzx bg.")
 end
 
 function Battlegrounds:OnEnable()

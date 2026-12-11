@@ -24,41 +24,51 @@ local Social = StzxUI:NewModule("Social", ADDON_NAME, {
 	mailKeep = 10,            -- recent names kept
 }, {
 	title = "Social",
-	description = "Declines duel requests, thanks players who buff you, and remembers who you mail.",
+	description = "Auto-decline duels, thank players who buff you, and recent mail names.",
 })
 ns.Social = Social
 
+-- Duels: one pick over declineDuels / declineDeathDuels (saved as before).
+local DUELS = {
+	{ "OFF", "Off", apply = { declineDuels = false } },
+	{ "NORMAL", "Normal duels", apply = { declineDuels = true, declineDeathDuels = false } },
+	{ "ALL", "All, incl. to the death", apply = { declineDuels = true, declineDeathDuels = true } },
+}
+
 function Social:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Social")
+	local page = StzxUI:AddSettingsPage("Social", "Auto-decline duels, thank players who buff you, and quick mail names.")
 
-	-- The page has three parts, each under its own heading: Duels, Etiquette
-	-- (thanking players who buff you), and Mail.
-	StzxUI:AddHeader(page, "Duels")
-	StzxUI:AddCheckbox(page, self, "declineDuels", "Decline duel requests",
-		"Automatically declines every duel request.")
-	StzxUI:AddCheckbox(page, self, "declineDeathDuels", "Also decline duels to the death",
-		"Declines duel-to-the-death requests as well.")
-	StzxUI:AddCheckbox(page, self, "announceDuels", "Tell me when a duel is declined",
-		"Prints who asked, so you know it happened.")
+	-- Three cards: Duels, Etiquette (thanking players who buff you), and Mail.
+	StzxUI:AddHeader(page, "Duels", nil, "Duels")
+	local duels = StzxUI:AddCombo(page, self, "duels", "Auto-decline",
+		"Decline duel requests automatically: normal duels, or duels to the death too.", DUELS)
+	StzxUI:Sub(page, duels, function(value) return value ~= "OFF" end)
+	StzxUI:AddCheckbox(page, self, "announceDuels", "Report in chat",
+		"Say in chat who asked.")
+	StzxUI:EndSub(page)
 
-	StzxUI:AddHeader(page, "Etiquette", "Being polite to other players: thanking those who buff you.")
-	StzxUI:AddCheckbox(page, self, "thankEnabled", "Thank players who buff me",
-		"Out of combat only. Never more than once every few minutes per player.")
-	StzxUI:AddDropdown(page, self, "thankMode", "How to thank",
-		"An emote everyone nearby sees, or a private whisper.",
+	StzxUI:AddHeader(page, "Etiquette", "Thank players who buff you.", "Etiquette")
+	local thank = StzxUI:AddCheckbox(page, self, "thankEnabled", "Thank buffers",
+		"Out of combat, at most once every few minutes per player.")
+	StzxUI:Sub(page, thank)
+	StzxUI:AddDropdown(page, self, "thankMode", "How",
+		"An emote everyone nearby sees, or a whisper.",
 		{ { "EMOTE", "Emote (/thank)" }, { "WHISPER", "Whisper" } })
-	StzxUI:AddCheckbox(page, self, "thankGroup", "Also thank my party or raid",
-		"Off by default: group members rebuff each other all the time.")
-	StzxUI:AddSlider(page, self, "thankCooldown", "Wait before thanking the same player",
+	StzxUI:AddCheckbox(page, self, "thankGroup", "Party and raid too",
+		"Also thank group members (off by default: groups rebuff each other constantly).")
+	StzxUI:AddSlider(page, self, "thankCooldown", "Cooldown",
 		"Minutes before the same player is thanked again.", 1, 30, 1,
 		function(value) return ("%d min"):format(value) end)
+	StzxUI:EndSub(page)
 
-	StzxUI:AddHeader(page, "Mail")
-	StzxUI:AddCheckbox(page, self, "mailRecent", "Recent names beside Send Mail",
-		"The people you mailed last, and your own characters, beside the Send Mail tab. "
-		.. "Click a name to fill in the To box; right-click a recent name to forget it.",
+	StzxUI:AddHeader(page, "Mail", nil, "Mail")
+	local recent = StzxUI:AddCheckbox(page, self, "mailRecent", "Recent names",
+		"People you mailed lately and your own characters beside the Send Mail tab. Click to fill in To; "
+		.. "right-click a recent name to forget it.",
 		function() ns.Mail.Refresh() end)
-	StzxUI:AddSlider(page, self, "mailKeep", "Recent names to keep", nil, 5, 20, 1)
+	StzxUI:Sub(page, recent)
+	StzxUI:AddSlider(page, self, "mailKeep", "Names kept", "How many recent names to keep.", 5, 20, 1)
+	StzxUI:EndSub(page)
 end
 
 function Social:OnEnable()

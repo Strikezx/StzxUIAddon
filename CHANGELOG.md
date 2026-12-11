@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Changed
+- **Options window redesign** (/stzx): wider window with search, Move mode and Test frames in the top bar; each page has a one-line description and **section tabs** (pills) so one part shows at a time; sections are rounded **cards**; checkboxes are **slide switches**; every option shows a short grey description under its name (full text on hover); options that depend on a switch **fly out** under it only while it's on; the sidebar foot shows your profile and a **Reload UI** button. Search results are cards titled page > section; click one to jump there.
+- Fewer sidebar pages: Action Bars, Minimap and Bags are one page (**Bars, Map & Bags**); Reminders and Fishing joined **Helpers**; Rare Alerts is **Rares**; Info & Data Bars is **Info Bar**; Sections is **Modules**.
+- Merged controls (what's saved doesn't change): each unit frame's show buffs / show debuffs / only mine is one **Auras** dropdown; party and raid show debuffs / only dispellable is one **Debuffs** dropdown; each info bar readout's show + place in the bar is one dropdown (Off, Left, Centre, Right); decline duels / duels to the death is one **Auto-decline** dropdown.
+- Every label and description rewritten: shorter, in WoW terms.
+### Changed
 - Unit frames: **Frame style** (Unit Frames page): keep StzxUI's Classic player and target frames, or pick a bold HUD instead (applies after a reload):
   - Arcs: curved bars framing your character (health, with mana/rage/energy just outside it) and your target's on the other side, big numbers beside each.
   - Brackets: the same with straight upright bars.

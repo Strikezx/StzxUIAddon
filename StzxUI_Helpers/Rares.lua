@@ -40,8 +40,8 @@ local Rares = StzxUI:NewModule("Rares", ADDON_NAME, {
 	macroMark = true,  -- ...and have it put a green triangle on what it finds
 	mapPins = true,    -- this zone's rares on the world map (RarePins.lua)
 }, {
-	title = "Rare Alerts",
-	description = "A warning when a rare creature or a treasure is near, and a list of the rares you've found in each zone.",
+	title = "Rares",
+	description = "Rare and treasure alerts, and a per-zone list of the rares you've found.",
 })
 ns.Rares = Rares
 
@@ -356,39 +356,38 @@ StzxUI.slashCommands.rares = {
 
 function Rares:OnInitialize()
 	Store()
-	local page = StzxUI:AddSettingsPage("Rare Alerts")
-	StzxUI:AddHeader(page, "Warnings")
-	StzxUI:AddCheckbox(page, self, "rares", "Warn me about rare creatures",
-		"When a rare or rare elite's nameplate appears, or the game marks a rare on your minimap. Once each, "
-		.. "again after 5 minutes. Nameplates need to be on to see them. If the game hides its name in a fight, "
-		.. "you get a nameless warning and the name once the fight ends.")
-	StzxUI:AddCheckbox(page, self, "treasures", "Warn me about treasures",
-		"When the game marks a treasure on your minimap (if Forever marks them).")
-	StzxUI:AddCheckbox(page, self, "sound", "Play a sound", nil)
-	StzxUI:AddHeader(page, "Rares found",
-		"StzxUI remembers each rare it spots, per zone, for all your characters: when you last saw it and where "
-		.. "you were (within about 40 yards of it). The glow on a rare's nameplate is under Nameplates; the list "
-		.. "in the info bar is under Info.")
-	StzxUI:AddCheckbox(page, self, "remember", "Remember the rares I find", nil, Changed)
-	StzxUI:AddCheckbox(page, self, "macro", "Keep a StzxRares macro",
-		"A character macro StzxUI fills with the rares found in the zone you're in. Put it on a bar: one press "
-		.. "targets whichever of them is near. Updated when you change zone or find a new one (after the fight: the "
-		.. "game doesn't allow macro edits in combat). Off: StzxUI stops changing it (delete it yourself if you like).",
+	local page = StzxUI:AddSettingsPage("Rares", "Rare and treasure alerts, a per-zone rares list, the StzxRares macro and map pins.")
+	StzxUI:AddHeader(page, "Alerts", nil, "Alerts")
+	StzxUI:AddCheckbox(page, self, "rares", "Rare alerts",
+		"Alert when a rare's nameplate appears or the minimap marks one; again after 5 min. Needs nameplates on. "
+		.. "If its name is secret in combat, the alert names it after the fight.")
+	StzxUI:AddCheckbox(page, self, "treasures", "Treasure alerts",
+		"Alert when the minimap marks a treasure (if Forever marks them).")
+	StzxUI:AddCheckbox(page, self, "sound", "Sound", "Play a sound with alerts.")
+	StzxUI:AddHeader(page, "Rares list",
+		"Each rare you spot is saved per zone for all characters: when and where (within ~40 yd). The nameplate "
+		.. "glow is on the Nameplates page; the info bar readout on the Info Bar page.", "Rares List")
+	local remember = StzxUI:AddCheckbox(page, self, "remember", "Remember rares", "Save the rares you find.", Changed)
+	StzxUI:Sub(page, remember)
+	local macro = StzxUI:AddCheckbox(page, self, "macro", "StzxRares macro",
+		"A character macro listing this zone's rares: one press targets whichever is near. Updates on zone change "
+		.. "or a new find, out of combat. Off: StzxUI stops editing it.",
 		Rares.UpdateMacro)
-	StzxUI:AddCheckbox(page, self, "macroMark", "The macro marks it with a green triangle",
-		"Adds a target marker to the rare it finds, so you can spot it after a fight (your party sees it too). "
-		.. "It clears your target first, so it never marks the wrong thing when no rare is near. In a raid you need "
-		.. "lead or assist to mark.", Rares.UpdateMacro)
-	StzxUI:AddCheckbox(page, self, "mapPins", "Show this zone's rares on the world map",
-		"A pin where you were when you spotted each one. Only the zone you're in, so the map stays tidy; the list "
-		.. "is kept for when you come back. Click a pin to set a map waypoint.", function()
+	StzxUI:Sub(page, macro)
+	StzxUI:AddCheckbox(page, self, "macroMark", "Mark with triangle",
+		"The macro puts a green triangle on the rare (your group sees it). It clears your target first so it "
+		.. "never marks the wrong thing. Needs lead or assist in raids.", Rares.UpdateMacro)
+	StzxUI:EndSub(page)
+	StzxUI:AddCheckbox(page, self, "mapPins", "Map pins",
+		"World map pins where you spotted each rare, for the zone you're in. Click one for a waypoint.", function()
 			if Rares.RefreshPins then Rares.RefreshPins() end
 		end)
-	StzxUI:AddButton(page, "Forget this zone's rares", "Forget", function()
+	StzxUI:EndSub(page)
+	StzxUI:AddButton(page, "This zone", "Forget", function()
 		local mapID = Rares.CurrentZone()
 		Rares.Forget(mapID)
 		StzxUI:Say(("forgot the rares in %s."):format(Rares.ZoneName(mapID)))
-	end, "Clears the list for the zone you're in now. /stzx rares forget does the same.")
+	end, "Clear this zone's rares list. Same as /stzx rares forget.")
 end
 
 function Rares:OnEnable()

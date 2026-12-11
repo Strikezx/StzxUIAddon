@@ -38,10 +38,10 @@ ns.HUD = HUD
 
 HUD.STYLES = {
 	{ "CLASSIC", "Classic frames" },
-	{ "ARCS", "Arcs: curved bars around you" },
-	{ "BRACKETS", "Brackets: upright bars around you" },
-	{ "SLAB", "Slab: wide blocks with solid bars" },
-	{ "HAIRLINE", "Hairline: big numbers over thin lines" },
+	{ "ARCS", "HUD: Arcs" },
+	{ "BRACKETS", "HUD: Brackets" },
+	{ "SLAB", "HUD: Slab" },
+	{ "HAIRLINE", "HUD: Hairline" },
 }
 HUD.WEIGHTS = { { "THIN", "Thin" }, { "REGULAR", "Regular" }, { "BOLD", "Bold" } }
 

@@ -1,21 +1,27 @@
 -- StzxUI's own options window (/stzx)
 --
---   +--------------------------------------------------------------+
---   | StzxUI  v...                                              [x] |
---   |  General | Frames | Look | Gameplay | PvP | History           |
---   | [search.......] |  Unit Frames                                |
---   |  Unit Frames   <|  Player                                     |
---   |  Party & Raid   |  [x] Show the player frame                  |
---   |  Nameplates     |  Portrait ............. [ Class icon v ]    |
---   |  ...            |  Buff and debuff size  [-----o----] 24 px   |
---   |                 |  ...                                        |
---   | [Move] [Test]   |                                             |
---   +--------------------------------------------------------------+
+--   +--------------------------------------------------------------------------+
+--   | STZXUI v...                    [Search......] [Move mode] [Test]      [x] |
+--   |                 | General | Frames | Look | Gameplay | PvP | History |    |
+--   |  Unit Frames  < |  Unit Frames                                           |
+--   |  Party & Raid   |  Player, target, focus and pet frames, or a HUD.       |
+--   |  Nameplates     |  ( Frames ) ( HUD ) ( Player ) ( Target ) ( Pet )      |
+--   |  ...            |  +--------------------------------------------------+  |
+--   |                 |  | PLAYER                                           |  |
+--   |                 |  | Show                                     [ O=]  |  |
+--   |                 |  |  | Portrait             [ Class icon      v ]   |  |
+--   |                 |  |  | Width                ----o----   230 px    |  |
+--   |                 |  +--------------------------------------------------+  |
+--   | Profile: Default|                                                        |
+--   | [ Reload UI ]   |                                                        |
+--   +--------------------------------------------------------------------------+
 --
--- Tabs along the top (TABS below); the sidebar lists the pages of the open
--- tab only, so it stays short. Each tab remembers the page you last had open
--- in it, and opening a page by name switches to its tab. Search looks through
--- every tab.
+-- Tabs along the top (TABS below); the sidebar lists the open tab's pages.
+-- A page's headers are cards; cards are grouped into section tabs (the pills
+-- under the page title: a header's `tab`, else its title), so one part shows
+-- at a time instead of a long scroll. Options under a switch (StzxUI:Sub)
+-- fly out beneath it, indented, only while it's on. Search looks through
+-- every page and shows every match, fly-outs included.
 --
 -- It draws itself from StzxUI.optionPages (filled in by the Settings.lua
 -- helpers) and writes through the very same settings as Blizzard's panel,
@@ -24,19 +30,32 @@
 local StzxUI = _G.StzxUI
 local A = StzxUI.ACCENT
 
-local WIDTH, HEIGHT = 820, 540 -- room right of the last tab; tall enough for the biggest tab (Gameplay)
-local SIDEBAR = 180
-local ROW = 30
-local CONTROL_X = 300 -- where controls start inside the page
-local TOP_BAR = 36 -- the strip with the StzxUI wordmark
-local TAB_H, TAB_W = 28, 100 -- the tab strip under it; six tabs fit right of the sidebar
+local WIDTH, HEIGHT = 960, 640
+local SIDEBAR = 190
+local TOP_BAR = 46 -- wordmark, search, Move mode, Test frames, close
+local TAB_H, TAB_W = 30, 104 -- the tab strip under it, starting where the sidebar ends
 local TAB_GAP = 2 -- a little space between tabs, so their rounded tops show
-local ROUNDED = "Interface\\AddOns\\StzxUI\\Media\\tab-rounded.png" -- white, rounded top corners
+local PAD = 16 -- inside a card
+local ROW, ROW_TALL = 32, 44 -- a row; a row with a description line
+local INDENT = 22 -- each fly-out level
+local CONTROL_W = 200 -- dropdowns, sliders and buttons
+local MEDIA = "Interface\\AddOns\\StzxUI\\Media\\"
+local ROUNDED = MEDIA .. "tab-rounded.png" -- white, rounded top corners
+local PILL, KNOB = MEDIA .. "menu-pill.png", MEDIA .. "menu-knob.png"
+local CARD, EDGE, CHEVRON = MEDIA .. "menu-card.png", MEDIA .. "menu-edge.png", MEDIA .. "menu-chevron.png"
+
+-- Colours (beside the live accent).
+local TEXT = { 1, 1, 1 }
+local SUBTLE = { 0.62, 0.65, 0.70 } -- descriptions
+local CARD_BG = { 0.105, 0.115, 0.145, 0.96 }
+local FIELD_BG = { 0.06, 0.065, 0.08, 1 }
+local OFF = { 0.28, 0.30, 0.34 } -- a switch that's off
 
 local window
 local current -- the page entry shown
 local openTab -- the name of the tab that's open
 local lastPageInTab = {} -- tab name -> the page title you last had open in it
+local lastSection = {} -- page title -> the section tab you last had open on it
 local pools = {}
 
 ---------------------------------------------------------------------------
@@ -46,10 +65,10 @@ local pools = {}
 -- The tabs, in order, and the pages in each (by page title). A page no tab
 -- names goes in "More" (a tab shown only when something is in it).
 local TABS = {
-	{ name = "General", pages = { "General", "Sections", "Profiles" } },
-	{ name = "Frames", pages = { "Unit Frames", "Party & Raid", "Nameplates", "Action Bars", "Minimap", "Bags", "Moving Frames" } },
-	{ name = "Look", pages = { "Skins", "Tooltip", "Info & Data Bars" } },
-	{ name = "Gameplay", pages = { "Quests", "Helpers", "Combat", "Reminders", "Rare Alerts", "Fishing", "Travel", "Social" } },
+	{ name = "General", pages = { "General", "Modules", "Profiles" } },
+	{ name = "Frames", pages = { "Unit Frames", "Party & Raid", "Nameplates", "Bars, Map & Bags", "Moving Frames" } },
+	{ name = "Look", pages = { "Skins", "Tooltip", "Info Bar" } },
+	{ name = "Gameplay", pages = { "Quests", "Combat", "Helpers", "Rares", "Travel", "Social" } },
 	{ name = "PvP", pages = { "PvP" } },
 	{ name = "History", pages = { "Runs", "Inventory" } },
 }
@@ -88,20 +107,130 @@ function StzxUI:OptionPagesInOrder()
 	return list
 end
 
+-- Section tab order on pages several modules share (the game loads addons
+-- alphabetically, so their parts arrive in that order). Tabs not listed
+-- follow, in the order they were added.
+local SECTION_ORDER = {
+	General = { "General", "Splash" },
+	["Bars, Map & Bags"] = { "Action Bars", "Minimap", "Bags" },
+	["Moving Frames"] = { "Windows", "Move Mode", "Blizzard Frames" },
+	Combat = { "General", "Threat", "Swing Timer", "Marker Wheel" },
+	Helpers = { "Convenience", "Reminders", "Fishing" },
+	PvP = { "World PvP", "Battlegrounds" },
+}
+
+-- A page split into its section tabs, each a list of cards:
+-- { { name, cards = { { header = item or nil, items = { ... } }, ... } }, ... }
+-- Headers with the same tab name share it, wherever they sit on the page.
+local function Sections(entry)
+	local sections, byName, card = {}, {}, nil
+	local function Section(name)
+		if not byName[name] then
+			byName[name] = { name = name, cards = {} }
+			sections[#sections + 1] = byName[name]
+		end
+		return byName[name]
+	end
+	for _, item in ipairs(entry.items) do
+		if item.kind == "header" then
+			card = { header = item, items = {} }
+			table.insert(Section(item.tab or item.label).cards, card)
+		else
+			if not card then
+				card = { items = {} }
+				table.insert(Section(entry.title).cards, card)
+			end
+			table.insert(card.items, item)
+		end
+	end
+	local order = SECTION_ORDER[entry.title]
+	if order then
+		local rank = {}
+		for i, name in ipairs(order) do rank[name] = i end
+		local added = {}
+		for i, section in ipairs(sections) do added[section] = i end
+		table.sort(sections, function(x, y)
+			local rx, ry = rank[x.name] or (100 + added[x]), rank[y.name] or (100 + added[y])
+			return rx < ry
+		end)
+	end
+	return sections
+end
+StzxUI.OptionSections = Sections
+
 -- Every option whose label or tooltip has the words in it.
 function StzxUI:SearchOptions(text)
 	text = (text or ""):lower():match("^%s*(.-)%s*$")
 	local found = {}
 	if text == "" then return found end
 	for _, entry in ipairs(self:OptionPagesInOrder()) do
+		local header
 		for _, item in ipairs(entry.items) do
-			if item.kind ~= "header" then
+			if item.kind == "header" then
+				header = item
+			else
 				local haystack = ((item.label or "") .. " " .. (item.tooltip or "")):lower()
-				if haystack:find(text, 1, true) then found[#found + 1] = { page = entry, item = item } end
+				if haystack:find(text, 1, true) then found[#found + 1] = { page = entry, header = header, item = item } end
 			end
 		end
 	end
 	return found
+end
+
+-- Shown? A fly-out option only while every switch above it allows.
+local function Visible(item)
+	local parent = item.parent
+	if not parent then return true end
+	return Visible(parent.item) and parent.test(parent.item.setting:GetValue()) and true or false
+end
+
+local function Depth(item)
+	local depth, parent = 0, item.parent
+	while parent do
+		depth = depth + 1
+		parent = parent.item.parent
+	end
+	return depth
+end
+
+---------------------------------------------------------------------------
+-- Small drawing helpers
+---------------------------------------------------------------------------
+
+-- A texture that keeps its rounded corners at any size (slice margins).
+local function Sliced(parent, layer, file, margin)
+	local t = parent:CreateTexture(nil, layer)
+	t:SetTexture(file)
+	if t.SetTextureSliceMargins then
+		t:SetTextureSliceMargins(margin, margin, margin, margin)
+		if t.SetTextureSliceMode and Enum and Enum.UITextureSliceMode then
+			t:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+		end
+	end
+	return t
+end
+
+local function Font(parent, template, colour)
+	local fs = parent:CreateFontString(nil, "OVERLAY", template)
+	fs:SetJustifyH("LEFT")
+	if colour then fs:SetTextColor(colour[1], colour[2], colour[3]) end
+	return fs
+end
+
+local function ShowTip(owner, title, text)
+	if not text or text == "" then return end
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	GameTooltip:AddLine(title, 1, 1, 1)
+	GameTooltip:AddLine(text, 0.85, 0.85, 0.85, true)
+	GameTooltip:Show()
+end
+
+-- The first sentence of a tooltip, for the grey line under an option's name
+-- (the whole text shows on hover).
+local function Summary(text)
+	if not text or text == "" then return nil end
+	local first = text:match("^(.-[%.%!%?])%s") or text
+	return first
 end
 
 ---------------------------------------------------------------------------
@@ -128,64 +257,132 @@ local function ReleaseAll()
 	end
 end
 
-local function ShowTip(owner, title, text)
-	if not text or text == "" then return end
-	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-	GameTooltip:AddLine(title, 1, 1, 1)
-	GameTooltip:AddLine(text, 0.85, 0.85, 0.85, true)
-	GameTooltip:Show()
+local function Refresh(keepScroll)
+	if window and window:IsShown() then StzxUI:RefreshOptionsWindow(keepScroll) end
 end
 
--- A row: label on the left (hover for the tooltip), control on the right.
+-- A row: name (and a grey line under it) on the left, the control on the
+-- right; a fly-out row is indented with an accent line beside it. Hover for
+-- the full description.
 local function Row(content)
 	local row = CreateFrame("Frame", nil, content)
+	row:SetFrameLevel(content:GetFrameLevel() + 5) -- always above the cards
 	row:SetHeight(ROW)
-	row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	row.label:SetPoint("LEFT", 8, 0)
-	row.label:SetWidth(CONTROL_X - 16)
-	row.label:SetJustifyH("LEFT")
+	row.label = Font(row, "GameFontHighlight", TEXT)
+	row.desc = Font(row, "GameFontDisableSmall", SUBTLE)
+	row.desc:SetWordWrap(false)
+	row.line = row:CreateTexture(nil, "ARTWORK") -- the fly-out's accent line
+	row.line:SetWidth(2)
+	row.line:SetPoint("TOP", 0, -4)
+	row.line:SetPoint("BOTTOM", 0, 4)
+	row.line:SetColorTexture(A.r, A.g, A.b, 0.55)
+	row.rule = row:CreateTexture(nil, "BACKGROUND") -- a faint line between rows
+	row.rule:SetHeight(1)
+	row.rule:SetPoint("TOPLEFT", PAD, 0)
+	row.rule:SetPoint("TOPRIGHT", -PAD, 0)
+	row.rule:SetColorTexture(1, 1, 1, 0.045)
 	row:EnableMouse(true)
 	row:SetScript("OnEnter", function(self) ShowTip(self, self.item.label, self.item.tooltip) end)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	return row
 end
 
-local function Refresh() if window and window:IsShown() then StzxUI:RefreshOptionsWindow() end end
+-- Text and indent for a row (`control` is how wide its control is).
+local function DressRow(row, item, control, depth, first)
+	local x = PAD + depth * INDENT
+	row.line:ClearAllPoints()
+	row.line:SetPoint("TOPLEFT", row, "TOPLEFT", x - INDENT / 2 - 1, -4)
+	row.line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", x - INDENT / 2 - 1, 4)
+	row.line:SetShown(depth > 0)
+	row.rule:SetShown(not first)
+	row.label:SetText(item.label)
+	local desc = Summary(item.tooltip)
+	row.desc:SetText(desc or "")
+	row.desc:SetShown(desc ~= nil)
+	row.label:ClearAllPoints()
+	row.desc:ClearAllPoints()
+	local width = (window.content:GetWidth() or 700) - x - control - PAD * 2
+	row.label:SetWidth(width)
+	row.desc:SetWidth(width)
+	if desc then
+		row.label:SetPoint("TOPLEFT", row, "TOPLEFT", x, -7)
+		row.desc:SetPoint("TOPLEFT", row.label, "BOTTOMLEFT", 0, -3)
+	else
+		row.label:SetPoint("LEFT", row, "LEFT", x, 0)
+	end
+	return desc and ROW_TALL or ROW
+end
 
 local MAKERS = {}
 
-function MAKERS.header(content)
-	local h = CreateFrame("Frame", nil, content)
-	h.title = h:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	h.title:SetPoint("TOPLEFT", 4, -6)
-	h.title:SetTextColor(A.r, A.g, A.b)
-	h.text = h:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	h.text:SetPoint("TOPLEFT", h.title, "BOTTOMLEFT", 0, -4)
-	h.text:SetJustifyH("LEFT")
-	h.text:SetTextColor(0.75, 0.75, 0.75)
-	return h
+-- A card: a rounded panel behind a section's rows, with its title and text.
+function MAKERS.card(content)
+	local card = CreateFrame("Frame", nil, content)
+	card:SetFrameLevel(content:GetFrameLevel() + 1) -- under the rows, whichever was made first
+	card.bg = Sliced(card, "BACKGROUND", CARD, 8)
+	card.bg:SetAllPoints()
+	card.bg:SetVertexColor(CARD_BG[1], CARD_BG[2], CARD_BG[3], CARD_BG[4])
+	card.edge = Sliced(card, "BORDER", EDGE, 8)
+	card.edge:SetAllPoints()
+	card.edge:SetVertexColor(1, 1, 1, 0.07)
+	card.title = Font(card, "GameFontNormal", { A.r, A.g, A.b })
+	card.title:SetPoint("TOPLEFT", PAD, -PAD)
+	card.text = Font(card, "GameFontHighlightSmall", SUBTLE)
+	card.text:SetPoint("TOPLEFT", card.title, "BOTTOMLEFT", 0, -5)
+	card.text:SetSpacing(2)
+	-- Search results: the title jumps to the page and section.
+	card.jump = CreateFrame("Button", nil, card)
+	card.jump:SetPoint("TOPLEFT", card.title, "TOPLEFT", -4, 4)
+	card.jump:SetPoint("BOTTOMRIGHT", card.title, "BOTTOMRIGHT", 4, -4)
+	card.jump:SetScript("OnClick", function(self)
+		if self.page then StzxUI:ShowOptionsPage(self.page, self.section) end
+	end)
+	return card
+end
+
+-- A slide switch (a CheckButton underneath, so it still has SetChecked).
+local function PaintSwitch(check)
+	local on = check:GetChecked() and true or false
+	check.knob:ClearAllPoints()
+	if on then
+		check.track:SetVertexColor(A.r, A.g, A.b, 1)
+		check.knob:SetPoint("RIGHT", check, "RIGHT", -3, 0)
+	else
+		check.track:SetVertexColor(OFF[1], OFF[2], OFF[3], 1)
+		check.knob:SetPoint("LEFT", check, "LEFT", 3, 0)
+	end
 end
 
 function MAKERS.checkbox(content)
 	local row = Row(content)
-	row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-	row.check:SetSize(26, 26)
-	row.check:SetPoint("LEFT", row, "LEFT", CONTROL_X, 0)
-	StzxUI.Skin.CheckBox(row.check) -- StzxUI's tick box, not WoW's gold tick
-	row.check:SetScript("OnClick", function(self)
+	local check = CreateFrame("CheckButton", nil, row)
+	check:SetSize(40, 22)
+	check:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
+	check.track = Sliced(check, "BACKGROUND", PILL, 10)
+	check.track:SetAllPoints()
+	check.knob = check:CreateTexture(nil, "ARTWORK")
+	check.knob:SetTexture(KNOB)
+	check.knob:SetSize(16, 16)
+	local hover = Sliced(check, "HIGHLIGHT", PILL, 10)
+	hover:SetAllPoints()
+	hover:SetVertexColor(1, 1, 1, 0.12)
+	check:SetScript("OnClick", function(self)
+		PaintSwitch(self)
 		row.item.setting:SetValue(self:GetChecked() and true or false)
-		Refresh()
+		Refresh(true) -- fly-outs under it open or close
 	end)
+	row.check = check
 	return row
 end
 
+-- A flat button in StzxUI's look.
 function MAKERS.button(content)
 	local row = Row(content)
 	row.button = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-	row.button:SetSize(140, 24)
-	row.button:SetPoint("LEFT", row, "LEFT", CONTROL_X, 0)
+	row.button:SetSize(CONTROL_W - 40, 26)
+	row.button:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
 	StzxUI.Skin.StzxButton(row.button) -- StzxUI's button, not WoW's red one
-	row.button:SetScript("OnClick", function() row.item.onClick() Refresh() end)
+	row.button:SetScript("OnClick", function() row.item.onClick() Refresh(true) end)
 	return row
 end
 
@@ -200,13 +397,33 @@ local function ChoiceLabel(item, value)
 	return tostring(value or "")
 end
 
+-- A dropdown: a dark field with the choice and a chevron; the game's own
+-- pop-up menu lists the choices.
 function MAKERS.dropdown(content)
 	local row = Row(content)
-	row.button = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-	row.button:SetSize(200, 24)
-	row.button:SetPoint("LEFT", row, "LEFT", CONTROL_X, 0)
-	StzxUI.Skin.StzxButton(row.button)
-	row.button:SetScript("OnClick", function(self)
+	local button = CreateFrame("Button", nil, row)
+	button:SetSize(CONTROL_W, 26)
+	button:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
+	local bg = Sliced(button, "BACKGROUND", CARD, 8)
+	bg:SetAllPoints()
+	bg:SetVertexColor(FIELD_BG[1], FIELD_BG[2], FIELD_BG[3], FIELD_BG[4])
+	local edge = Sliced(button, "BORDER", EDGE, 8)
+	edge:SetAllPoints()
+	edge:SetVertexColor(1, 1, 1, 0.12)
+	local hover = Sliced(button, "HIGHLIGHT", EDGE, 8)
+	hover:SetAllPoints()
+	hover:SetVertexColor(A.r, A.g, A.b, 0.9)
+	local chevron = button:CreateTexture(nil, "ARTWORK")
+	chevron:SetTexture(CHEVRON)
+	chevron:SetSize(14, 14)
+	chevron:SetPoint("RIGHT", -8, 0)
+	chevron:SetVertexColor(A.r, A.g, A.b)
+	local text = Font(button, "GameFontHighlight", TEXT)
+	text:SetPoint("LEFT", 10, 0)
+	text:SetPoint("RIGHT", chevron, "LEFT", -6, 0)
+	text:SetWordWrap(false)
+	function button:SetText(value) text:SetText(value) self.text = value end
+	button:SetScript("OnClick", function(self)
 		local item = row.item
 		local list = Choices(item)
 		-- The game's own pop-up menu where there is one; otherwise step to the next choice.
@@ -215,7 +432,7 @@ function MAKERS.dropdown(content)
 				for _, choice in ipairs(list) do
 					root:CreateRadio(choice[2],
 						function() return item.setting:GetValue() == choice[1] end,
-						function() item.setting:SetValue(choice[1]) Refresh() end)
+						function() item.setting:SetValue(choice[1]) Refresh(true) end)
 				end
 			end)
 			return
@@ -225,30 +442,46 @@ function MAKERS.dropdown(content)
 			if choice[1] == now and list[i + 1] then nextValue = list[i + 1][1] end
 		end
 		if nextValue ~= nil then item.setting:SetValue(nextValue) end
-		Refresh()
+		Refresh(true)
 	end)
+	row.button = button
 	return row
 end
 
+-- A slider: a thin track filled in the accent up to a round thumb, and the
+-- value in a small box beside it.
 function MAKERS.slider(content)
 	local row = Row(content)
 	local slider = CreateFrame("Slider", nil, row)
 	slider:SetOrientation("HORIZONTAL")
-	slider:SetSize(200, 14)
-	slider:SetPoint("LEFT", row, "LEFT", CONTROL_X, 0)
+	slider:SetSize(CONTROL_W - 64, 16)
+	slider:SetPoint("RIGHT", row, "RIGHT", -PAD - 64, 0)
 	slider:SetObeyStepOnDrag(true)
 	slider:EnableMouse(true)
-	local track = slider:CreateTexture(nil, "BACKGROUND")
+	local track = Sliced(slider, "BACKGROUND", PILL, 2)
 	track:SetPoint("LEFT")
 	track:SetPoint("RIGHT")
 	track:SetHeight(4)
-	track:SetColorTexture(0.25, 0.27, 0.3, 1)
+	track:SetVertexColor(OFF[1], OFF[2], OFF[3], 1)
 	local thumb = slider:CreateTexture(nil, "OVERLAY")
-	thumb:SetSize(10, 16)
-	thumb:SetColorTexture(A.r, A.g, A.b, 1)
+	thumb:SetTexture(KNOB)
+	thumb:SetSize(14, 14)
+	thumb:SetVertexColor(1, 1, 1)
 	slider:SetThumbTexture(thumb)
-	row.value = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	row.value:SetPoint("LEFT", slider, "RIGHT", 10, 0)
+	local fill = Sliced(slider, "ARTWORK", PILL, 2)
+	fill:SetPoint("LEFT")
+	fill:SetPoint("RIGHT", thumb, "CENTER")
+	fill:SetHeight(4)
+	fill:SetVertexColor(A.r, A.g, A.b, 1)
+	local box = CreateFrame("Frame", nil, row)
+	box:SetSize(56, 22)
+	box:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
+	local boxBg = Sliced(box, "BACKGROUND", CARD, 6)
+	boxBg:SetAllPoints()
+	boxBg:SetVertexColor(FIELD_BG[1], FIELD_BG[2], FIELD_BG[3], FIELD_BG[4])
+	row.value = Font(box, "GameFontHighlightSmall", TEXT)
+	row.value:SetPoint("CENTER")
+	row.value:SetJustifyH("CENTER")
 	slider:SetScript("OnValueChanged", function(self, value, userInput)
 		local item = row.item
 		local step = item.step or 1
@@ -256,35 +489,53 @@ function MAKERS.slider(content)
 		row.value:SetText(item.format and item.format(value) or tostring(value))
 		if userInput and value ~= item.setting:GetValue() then item.setting:SetValue(value) end
 	end)
+	slider:SetScript("OnMouseUp", function() Refresh(true) end) -- fly-outs keyed to it catch up
 	row.slider = slider
 	return row
+end
+
+-- A section tab (the pills under the page title).
+function MAKERS.pill(parent)
+	local pill = CreateFrame("Button", nil, parent)
+	pill:SetHeight(26)
+	pill.bg = Sliced(pill, "BACKGROUND", PILL, 10)
+	pill.bg:SetAllPoints()
+	local hover = Sliced(pill, "HIGHLIGHT", PILL, 10)
+	hover:SetAllPoints()
+	hover:SetVertexColor(1, 1, 1, 0.07)
+	pill.text = Font(pill, "GameFontHighlightSmall", TEXT)
+	pill.text:SetPoint("CENTER", 0, 0)
+	pill.text:SetJustifyH("CENTER")
+	pill:SetScript("OnClick", function(self)
+		if current then
+			lastSection[current.title] = self.section
+			StzxUI:RefreshOptionsWindow()
+		end
+	end)
+	return pill
 end
 
 ---------------------------------------------------------------------------
 -- Drawing a page (or search results)
 ---------------------------------------------------------------------------
 
-local function Place(widget, y, height)
+local function Place(widget, x, y, height)
 	widget:ClearAllPoints()
-	widget:SetPoint("TOPLEFT", window.content, "TOPLEFT", 0, -y)
+	widget:SetPoint("TOPLEFT", window.content, "TOPLEFT", x, -y)
 	widget:SetPoint("RIGHT", window.content, "RIGHT", 0, 0)
 	widget:SetHeight(height)
 	return y + height
 end
 
-local function Draw(item, y)
+-- One option row; returns the y under it.
+local function DrawItem(item, y, depth, first)
 	local widget = Acquire(item.kind, function() return MAKERS[item.kind](window.content) end)
 	widget.item = item
-	if item.kind == "header" then
-		widget.title:SetText(item.label)
-		widget.text:SetWidth(WIDTH - SIDEBAR - 60)
-		widget.text:SetText(item.tooltip or "")
-		local extra = (item.tooltip and item.tooltip ~= "") and 30 or 4
-		return Place(widget, y + (y > 0 and 10 or 0), 28 + extra)
-	end
-	widget.label:SetText(item.label)
+	local control = (item.kind == "checkbox" and 40) or CONTROL_W
+	local height = DressRow(widget, item, control, depth, first)
 	if item.kind == "checkbox" then
 		widget.check:SetChecked(item.setting:GetValue() and true or false)
+		PaintSwitch(widget.check)
 	elseif item.kind == "button" then
 		widget.button:SetText(item.buttonText)
 	elseif item.kind == "dropdown" then
@@ -296,41 +547,141 @@ local function Draw(item, y)
 		widget.slider:SetValue(value)
 		widget.value:SetText(item.format and item.format(value) or tostring(value))
 	end
-	return Place(widget, y, ROW)
+	return Place(widget, 0, y, height)
 end
 
-function StzxUI:RefreshOptionsWindow()
+-- A card: its title and text, then its rows. `jump` (search results) makes
+-- the title a link to { page, section }. Returns the y under it.
+local function DrawCard(header, items, y, opts)
+	opts = opts or {}
+	local card = Acquire("card", function() return MAKERS.card(window.content) end)
+	card.item = header
+	local top = y
+	local inner = PAD
+	local title = opts.title or (header and header.label)
+	card.title:SetText(title or "")
+	card.title:SetShown(title ~= nil)
+	card.jump.page, card.jump.section = opts.page, opts.section
+	card.jump:SetShown(opts.page ~= nil)
+	local text = (not opts.page) and header and header.tooltip or nil
+	card.text:SetWidth((window.content:GetWidth() or 700) - PAD * 2)
+	card.text:SetText(text or "")
+	card.text:SetShown(text ~= nil and text ~= "")
+	if title then inner = inner + 18 end
+	if text and text ~= "" then inner = inner + (card.text:GetStringHeight() or 14) + 8 end
+	y = y + inner
+	local first = true
+	for _, item in ipairs(items) do
+		if opts.all or Visible(item) then
+			y = DrawItem(item, y, opts.all and 0 or Depth(item), first)
+			first = false
+		end
+	end
+	if first and (not title or (#items > 0 and not text)) then
+		-- Nothing to show (every option is folded away): no empty card. A
+		-- card with text (it says why) still shows.
+		card:Hide()
+		return top
+	end
+	y = y + PAD / 2
+	Place(card, 0, top, y - top)
+	return y + 12
+end
+
+-- The section tabs for a page (none when there's only one), wrapping onto a
+-- second line if they don't fit.
+local function DrawPills(sections, chosen)
+	local strip = window.pills
+	local x, line = 0, 0
+	local maxX = (window.content:GetWidth() or 700)
+	if #sections < 2 then
+		strip:SetHeight(1)
+		return
+	end
+	for _, section in ipairs(sections) do
+		local pill = Acquire("pill", function() return MAKERS.pill(strip) end)
+		pill.section = section.name
+		pill.text:SetText(section.name)
+		local width = math.max(56, (pill.text:GetStringWidth() or (#section.name * 7)) + 28)
+		pill:SetWidth(width)
+		if x > 0 and x + width > maxX then
+			x, line = 0, line + 1
+		end
+		pill:ClearAllPoints()
+		pill:SetPoint("TOPLEFT", strip, "TOPLEFT", x, -line * 32)
+		x = x + width + 6
+		local open = section.name == chosen
+		pill.selected = open
+		if open then
+			pill.bg:SetVertexColor(A.r, A.g, A.b, 0.9)
+			pill.text:SetTextColor(1, 1, 1)
+		else
+			pill.bg:SetVertexColor(1, 1, 1, 0.06)
+			pill.text:SetTextColor(SUBTLE[1], SUBTLE[2], SUBTLE[3])
+		end
+	end
+	strip:SetHeight((line + 1) * 32)
+end
+
+function StzxUI:RefreshOptionsWindow(keepScroll)
 	if not window then return end
+	local scrolled = window.scroll:GetVerticalScroll() or 0
 	ReleaseAll()
 	local y = 0
 	local query = window.search:GetText()
-	if query and query:match("%S") then
+	local searching = query and query:match("%S")
+	if searching then
 		local results = self:SearchOptions(query)
 		window.pageTitle:SetText(("Search: %d found"):format(#results))
-		local lastPage
-		for _, hit in ipairs(results) do
-			if hit.page ~= lastPage then
-				y = Draw({ kind = "header", label = hit.page.title }, y)
-				lastPage = hit.page
+		window.pageText:SetText(#results > 0 and "Click a section's title to open it." or "Try a shorter word.")
+		DrawPills({})
+		-- One card per page section that has matches.
+		local i = 1
+		while results[i] do
+			local hit = results[i]
+			local items = {}
+			while results[i] and results[i].page == hit.page and results[i].header == hit.header do
+				items[#items + 1] = results[i].item
+				i = i + 1
 			end
-			y = Draw(hit.item, y)
+			local section = hit.header and (hit.header.tab or hit.header.label) or nil
+			local title = hit.page.title
+			if section and section ~= hit.header.label and not hit.header.label:find(section, 1, true) then
+				title = title .. "  >  " .. section
+			end
+			if hit.header then title = title .. "  >  " .. hit.header.label end
+			y = DrawCard(hit.header, items, y, { title = title, page = hit.page.title, section = section, all = true })
 		end
-		if #results == 0 then y = Draw({ kind = "header", label = "Nothing matches", tooltip = "Try a shorter word." }, y) end
 	elseif current then
 		window.pageTitle:SetText(current.title)
-		for _, item in ipairs(current.items) do y = Draw(item, y) end
+		window.pageText:SetText(current.description or "")
+		local sections = Sections(current)
+		local chosen = lastSection[current.title]
+		local shown
+		for _, section in ipairs(sections) do
+			if section.name == chosen then shown = section end
+		end
+		shown = shown or sections[1]
+		if shown then lastSection[current.title] = shown.name end
+		DrawPills(sections, shown and shown.name)
+		for _, card in ipairs(shown and shown.cards or {}) do y = DrawCard(card.header, card.items, y) end
 	end
 	window.content:SetHeight(math.max(y + 10, 1))
-	window.scroll:SetVerticalScroll(0)
-	local searching = query and query:match("%S")
+	window.scroll:SetVerticalScroll(keepScroll and math.min(scrolled, window.scroll:GetVerticalScrollRange() or 0) or 0)
 	for _, b in ipairs(window.pageButtons) do
 		b.selected:SetShown(b.entry == current and not searching)
+		b.mark:SetShown(b.entry == current and not searching)
+		if b.entry == current and not searching then b.text:SetTextColor(1, 1, 1)
+		else b.text:SetTextColor(0.78, 0.80, 0.84) end
+	end
+	if window.profile then
+		window.profile:SetText("Profile: |cffffffff" .. tostring(StzxUI.profileName or "Default") .. "|r")
 	end
 end
 
 -- The tab strip: the open tab lit with an accent line; "More" only if it has pages.
 -- The sidebar: the open tab's pages, one under another.
-local SIDE_TOP, SIDE_STEP = -(TOP_BAR + TAB_H + 44), 26
+local SIDE_TOP, SIDE_STEP = -(TOP_BAR + TAB_H + 14), 30
 local function Layout()
 	if not window then return end
 	local x = SIDEBAR -- the first tab starts where the sidebar ends, in line with the page
@@ -354,7 +705,7 @@ local function Layout()
 		if tab.name == openTab then
 			for _, b in ipairs(tab.pages) do
 				b:ClearAllPoints()
-				b:SetPoint("TOPLEFT", 6, y)
+				b:SetPoint("TOPLEFT", 10, y)
 				b:Show()
 				y = y - SIDE_STEP
 			end
@@ -373,8 +724,8 @@ function StzxUI:ShowOptionsTab(name)
 	end
 end
 
--- Open a page by title (its tab opens with it).
-function StzxUI:ShowOptionsPage(title)
+-- Open a page by title (its tab opens with it), on a section if named.
+function StzxUI:ShowOptionsPage(title, section)
 	if not window then return end
 	for _, entry in ipairs(self:OptionPagesInOrder()) do
 		if entry.title == title then current = entry end
@@ -382,10 +733,16 @@ function StzxUI:ShowOptionsPage(title)
 	if current then
 		openTab = self:OptionTabOf(current.title)
 		lastPageInTab[openTab] = current.title
+		if section then lastSection[current.title] = section end
 	end
 	Layout()
 	window.search:SetText("")
 	self:RefreshOptionsWindow()
+end
+
+-- The section tab open on the page shown (for tests and links).
+function StzxUI:OptionsSection()
+	return current and lastSection[current.title]
 end
 
 ---------------------------------------------------------------------------
@@ -411,7 +768,12 @@ local function Build()
 	bg:SetAllPoints()
 	local back = StzxUI.BACKGROUND -- a touch lighter than windows behind it
 	bg:SetColorTexture(back.r + 0.02, back.g + 0.02, back.b + 0.03, 0.97)
-	-- The tab strip under the wordmark, a hairline under it, then the sidebar.
+	-- The top bar, the tab strip under it, a hairline, then the sidebar.
+	local top = f:CreateTexture(nil, "BORDER")
+	top:SetPoint("TOPLEFT")
+	top:SetPoint("TOPRIGHT")
+	top:SetHeight(TOP_BAR)
+	top:SetColorTexture(0.05, 0.055, 0.07, 1)
 	local strip = f:CreateTexture(nil, "BORDER")
 	strip:SetPoint("TOPLEFT", 0, -TOP_BAR)
 	strip:SetPoint("TOPRIGHT", 0, -TOP_BAR)
@@ -426,7 +788,12 @@ local function Build()
 	side:SetPoint("TOPLEFT", 0, -(TOP_BAR + TAB_H))
 	side:SetPoint("BOTTOMLEFT")
 	side:SetWidth(SIDEBAR)
-	side:SetColorTexture(0.08, 0.09, 0.12, 1)
+	side:SetColorTexture(0.075, 0.085, 0.11, 1)
+	local sideEdge = f:CreateTexture(nil, "ARTWORK")
+	sideEdge:SetPoint("TOPLEFT", SIDEBAR, -(TOP_BAR + TAB_H))
+	sideEdge:SetPoint("BOTTOMLEFT", SIDEBAR, 0)
+	sideEdge:SetWidth(1)
+	sideEdge:SetColorTexture(1, 1, 1, 0.06)
 	local line = f:CreateTexture(nil, "ARTWORK")
 	line:SetPoint("TOPLEFT")
 	line:SetPoint("TOPRIGHT")
@@ -435,43 +802,49 @@ local function Build()
 
 	-- The wordmark: brand art from StzxUI/Media/, tinted to the live accent
 	-- (StzxUI:AddBrandMark - one place for the art, sizes and re-tinting).
-	local brand = StzxUI:AddBrandMark(f, 15)
-	brand:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -13)
+	local brand = StzxUI:AddBrandMark(f, 16)
+	brand:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -15)
 	f.brand = brand
 	local version = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	version:SetPoint("LEFT", brand, "RIGHT", 8, -1)
 	version:SetText(StzxUI.version or "dev")
 	local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-	close:SetPoint("TOPRIGHT", 2, 2)
+	close:SetPoint("TOPRIGHT", -6, -8)
 	StzxUI.Skin.CloseButton(close)
 
-	-- Search.
+	-- Move mode and Test frames, top right; search beside them.
+	local test = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	test:SetSize(104, 26)
+	test:SetPoint("RIGHT", close, "LEFT", -8, 0)
+	test:SetText("Test frames")
+	test:SetScript("OnClick", function() StzxUI:ToggleTestMode() end)
+	local move = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	move:SetSize(104, 26)
+	move:SetPoint("RIGHT", test, "LEFT", -6, 0)
+	move:SetText("Move mode")
+	move:SetScript("OnClick", function() f:Hide() StzxUI:EnterMoveMode() end)
+	StzxUI.Skin.StzxButton(move)
+	StzxUI.Skin.StzxButton(test)
+	f.moveButton, f.testButton = move, test
 	local search = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-	search:SetSize(SIDEBAR - 28, 22)
-	search:SetPoint("TOPLEFT", 18, -(TOP_BAR + TAB_H + 10))
+	search:SetSize(230, 24)
+	search:SetPoint("RIGHT", move, "LEFT", -14, 0)
 	search:SetAutoFocus(false)
 	search:SetScript("OnTextChanged", function() StzxUI:RefreshOptionsWindow() end)
 	search:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
 	StzxUI.Skin.EditBox(search)
 	f.search = search
 	local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	hint:SetPoint("LEFT", search, "LEFT", 2, 0)
-	hint:SetText("Search")
+	hint:SetPoint("LEFT", search, "LEFT", 4, 0)
+	hint:SetText("Search options...")
 	search:HookScript("OnTextChanged", function(self) hint:SetShown(self:GetText() == "") end)
 
 	-- A rounded-top piece of a tab, tinted. The corners are kept crisp at any
 	-- width by the texture's slice margins (the middle stretches, corners don't).
 	local function Rounded(tab, layer, r, g, b, a)
-		local t = tab:CreateTexture(nil, layer)
+		local t = Sliced(tab, layer, ROUNDED, 8)
 		t:SetPoint("TOPLEFT", TAB_GAP, 0)
 		t:SetPoint("BOTTOMRIGHT", -TAB_GAP, 0)
-		t:SetTexture(ROUNDED)
-		if t.SetTextureSliceMargins then
-			t:SetTextureSliceMargins(8, 8, 8, 8)
-			if t.SetTextureSliceMode and Enum and Enum.UITextureSliceMode then
-				t:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
-			end
-		end
 		t:SetVertexColor(r, g, b, a)
 		return t
 	end
@@ -507,54 +880,65 @@ local function Build()
 	f.pageButtons = {}
 	for i, entry in ipairs(StzxUI:OptionPagesInOrder()) do -- already in each tab's order
 		local b = CreateFrame("Button", nil, f)
-		b:SetSize(SIDEBAR - 12, 24)
+		b:SetSize(SIDEBAR - 20, 26)
 		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		b.text:SetPoint("LEFT", 10, 0)
+		b.text:SetPoint("LEFT", 14, 0)
 		b.text:SetText(entry.title)
-		local hover = b:CreateTexture(nil, "HIGHLIGHT")
+		local hover = Sliced(b, "HIGHLIGHT", CARD, 6)
 		hover:SetAllPoints()
-		hover:SetColorTexture(1, 1, 1, 0.06)
+		hover:SetVertexColor(1, 1, 1, 0.05)
 		b.entry = entry
-		b.selected = b:CreateTexture(nil, "BACKGROUND")
+		b.selected = Sliced(b, "BACKGROUND", CARD, 6)
 		b.selected:SetAllPoints()
-		b.selected:SetColorTexture(A.r, A.g, A.b, 0.25)
+		b.selected:SetVertexColor(A.r, A.g, A.b, 0.22)
 		b.selected:Hide()
+		b.mark = b:CreateTexture(nil, "ARTWORK") -- an accent bar on the open page
+		b.mark:SetPoint("TOPLEFT", 0, -5)
+		b.mark:SetPoint("BOTTOMLEFT", 0, 5)
+		b.mark:SetWidth(3)
+		b.mark:SetColorTexture(A.r, A.g, A.b, 1)
+		b.mark:Hide()
 		b:SetScript("OnClick", function() StzxUI:ShowOptionsPage(entry.title) end)
 		b.tab = tabByName[StzxUI:OptionTabOf(entry.title)]
 		table.insert(b.tab.pages, b)
 		f.pageButtons[i] = b
 	end
 
-	-- Quick buttons at the bottom of the sidebar.
-	local move = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-	move:SetSize(SIDEBAR - 24, 24)
-	move:SetPoint("BOTTOMLEFT", 12, 40)
-	move:SetText("Move mode")
-	move:SetScript("OnClick", function() f:Hide() StzxUI:EnterMoveMode() end)
-	local test = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-	test:SetSize(SIDEBAR - 24, 24)
-	test:SetPoint("BOTTOMLEFT", 12, 12)
-	test:SetText("Test frames")
-	test:SetScript("OnClick", function() StzxUI:ToggleTestMode() end)
-	StzxUI.Skin.StzxButton(move)
-	StzxUI.Skin.StzxButton(test)
-	f.moveButton, f.testButton = move, test
+	-- The foot of the sidebar: which profile, and a reload (many changes need one).
+	local reload = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	reload:SetSize(SIDEBAR - 24, 26)
+	reload:SetPoint("BOTTOMLEFT", 12, 12)
+	reload:SetText("Reload UI")
+	reload:SetScript("OnClick", function() C_UI.Reload() end)
+	StzxUI.Skin.StzxButton(reload)
+	f.reloadButton = reload
+	f.profile = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	f.profile:SetPoint("BOTTOMLEFT", reload, "TOPLEFT", 2, 8)
 
-	-- The page: a scrolling area (mouse wheel).
+	-- The page: title, a line about it, the section tabs, then a scrolling
+	-- area of cards (mouse wheel).
+	local left = SIDEBAR + 24
 	f.pageTitle = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-	f.pageTitle:SetPoint("TOPLEFT", SIDEBAR + 20, -(TOP_BAR + TAB_H + 10))
+	f.pageTitle:SetPoint("TOPLEFT", left, -(TOP_BAR + TAB_H + 16))
 	f.pageTitle:SetTextColor(1, 1, 1)
+	f.pageText = Font(f, "GameFontHighlight", SUBTLE)
+	f.pageText:SetPoint("TOPLEFT", f.pageTitle, "BOTTOMLEFT", 0, -6)
+	f.pageText:SetWidth(WIDTH - left - 24)
+	f.pills = CreateFrame("Frame", nil, f)
+	f.pills:SetPoint("TOPLEFT", left, -(TOP_BAR + TAB_H + 72))
+	f.pills:SetPoint("RIGHT", f, "RIGHT", -24, 0)
+	f.pills:SetHeight(1)
 	local scroll = CreateFrame("ScrollFrame", nil, f)
-	scroll:SetPoint("TOPLEFT", SIDEBAR + 16, -(TOP_BAR + TAB_H + 44))
-	scroll:SetPoint("BOTTOMRIGHT", -16, 12)
+	scroll:SetPoint("TOPLEFT", f.pills, "BOTTOMLEFT", 0, -10)
+	scroll:SetPoint("BOTTOMRIGHT", -20, 12)
 	scroll:EnableMouseWheel(true)
 	scroll:SetScript("OnMouseWheel", function(self, delta)
 		local range = self:GetVerticalScrollRange() or 0
-		local y = math.max(0, math.min(range, self:GetVerticalScroll() - delta * 40))
+		local y = math.max(0, math.min(range, self:GetVerticalScroll() - delta * 48))
 		self:SetVerticalScroll(y)
 	end)
 	local content = CreateFrame("Frame", nil, scroll)
-	content:SetSize(WIDTH - SIDEBAR - 40, 1)
+	content:SetSize(WIDTH - left - 24, 1)
 	scroll:SetScrollChild(content)
 	f.scroll, f.content = scroll, content
 	window = f

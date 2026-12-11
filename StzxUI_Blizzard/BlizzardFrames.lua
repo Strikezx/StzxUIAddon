@@ -42,7 +42,7 @@ for _, spec in ipairs(FRAMES) do defaults[spec.option] = true end
 
 local BlizzardFrames = StzxUI:NewModule("BlizzardFrames", ADDON_NAME, defaults, {
 	title = "Blizzard Frames",
-	description = "Move and resize the Blizzard frames Edit Mode can't: alerts, error messages, zone text, capture bars, boss banner, level-up toasts.",
+	description = "Move and resize Blizzard frames Edit Mode can't. Alerts, errors, zone text, capture bars, boss banner and level-up toasts.",
 })
 BlizzardFrames.FRAMES = FRAMES
 
@@ -50,12 +50,19 @@ function BlizzardFrames:OnInitialize()
 	-- Shared page: Blizzard's windows (Windows.lua), then move mode, then this part.
 	local page = StzxUI:AddSettingsPage("Moving Frames")
 	StzxUI:AddMoveModeOptions()
-	StzxUI:AddHeader(page, "Blizzard frames in move mode",
-		"These Blizzard frames get a box in move mode (the Blizzard group). Everything else Blizzard "
-		.. "places is in Edit Mode, which opens StzxUI move mode with it. In move mode, the mouse wheel resizes a box "
-		.. "and right-click puts it back. Switching one off puts it back after a reload.")
+	StzxUI:AddHeader(page, "Blizzard frames",
+		"Give these Blizzard frames a box in move mode (mouse wheel resizes, right-click resets). Everything "
+		.. "else is placed in Edit Mode. Turning one off puts it back after a reload.", "Blizzard Frames")
+	local TIPS = {
+		alerts = "Loot, achievement and other pop-up alerts.",
+		errors = "Red error text such as Out of range.",
+		zoneText = "The zone name shown when you enter an area.",
+		topWidgets = "Battleground scores, capture bars and world PvP objectives.",
+		bossBanner = "The banner when a boss is defeated.",
+		toasts = "Level-up and other centre-screen toasts.",
+	}
 	for _, spec in ipairs(FRAMES) do
-		StzxUI:AddCheckbox(page, self, spec.option, spec.label, nil, function()
+		StzxUI:AddCheckbox(page, self, spec.option, spec.label, TIPS[spec.option], function()
 			StzxUI:AskReload(("%s goes back to Blizzard's spot (or becomes movable) after a reload."):format(spec.label))
 		end)
 	end

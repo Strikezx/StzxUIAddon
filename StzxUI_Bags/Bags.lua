@@ -26,8 +26,7 @@ local Bags = StzxUI:NewModule("Bags", ADDON_NAME, {
 	point = nil,      -- where the window was dragged to
 }, {
 	title = "Bags",
-	description = "One bag window in StzxUI's look with your items in sections (gear, quest items, consumables, "
-		.. "junk ...), search, clean up and sell junk. Replaces Blizzard's bags.",
+	description = "One sorted bag window with search, clean up and sell junk. Replaces Blizzard's bags.",
 })
 
 function ns.db() return Bags.db end
@@ -88,20 +87,20 @@ local HOOKS = { "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack"
 local function Relayout() ns.Layout() end
 
 function Bags:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Bags")
+	local page = StzxUI:AddSettingsPage("Bars, Map & Bags", "Action bar looks, the minimap and its addon buttons, and StzxUI's bags.")
 	StzxUI:AddHeader(page, "Bags",
-		"Your bags in one window, sorted into sections. Clicking, right-click to use, dragging and tooltips "
-		.. "work as in Blizzard's bags. Switch this section off on the Sections page to get Blizzard's bags back.")
-	StzxUI:AddButton(page, "Open my bags", "Open", function() if ToggleAllBags then ToggleAllBags() end end,
-		"The same as pressing B.")
-	StzxUI:AddSlider(page, self, "columns", "Items per row", nil, 6, 20, 1, nil, Relayout)
+		"All bags in one sorted window; click, use, drag and tooltips work as usual. Turn the Bags module "
+		.. "off for Blizzard's bags.", "Bags")
+	StzxUI:AddButton(page, "Bags", "Open", function() if ToggleAllBags then ToggleAllBags() end end,
+		"Open your bags (B).")
+	StzxUI:AddSlider(page, self, "columns", "Columns", "Items per row.", 6, 20, 1, nil, Relayout)
 	StzxUI:AddSlider(page, self, "iconSize", "Icon size", nil, 28, 44, 2,
 		function(value) return ("%d px"):format(value) end, Relayout)
-	StzxUI:AddCheckbox(page, self, "grouped", "Sort into sections",
-		"Gear, quest items, consumables, trade goods, recipes, bags, keys, other and junk, each under its own "
-		.. "heading. Off: one list, best items first.", Relayout)
+	StzxUI:AddCheckbox(page, self, "grouped", "Sections",
+		"Sort into Gear, Quest, Consumables, Trade Goods, Recipes, Bags, Keys, Other and Junk. Off: one list, "
+		.. "best first.", Relayout)
 	StzxUI:AddCheckbox(page, self, "newFirst", "New items first",
-		"Items you just got sit in a \"New items\" section at the top until you close your bags.", Relayout)
+		"New loot sits in a New section at the top until you close your bags.", Relayout)
 end
 
 ---------------------------------------------------------------------------

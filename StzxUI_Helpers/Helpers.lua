@@ -30,7 +30,7 @@ local Helpers = StzxUI:NewModule("Helpers", ADDON_NAME, {
 	bankMoneyFix = true,   -- stop Blizzard's bank money-display error
 }, {
 	title = "Helpers",
-	description = "Sell greys and repair, faster looting, skip one-option NPC chat, quieter error messages.",
+	description = "Sell junk, auto repair, fast loot, skip gossip and hide combat error spam.",
 })
 ns.Helpers = Helpers
 
@@ -218,29 +218,30 @@ end
 ---------------------------------------------------------------------------
 
 function Helpers:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Helpers")
-	StzxUI:AddHeader(page, "Merchants")
-	StzxUI:AddCheckbox(page, self, "sellGreys", "Sell grey items",
-		"When you open a merchant, your grey (junk) items are sold, a few at a time.")
-	StzxUI:AddCheckbox(page, self, "repair", "Repair",
-		"When you open a merchant who can repair, everything is repaired (if you have the gold).")
-	StzxUI:AddCheckbox(page, self, "repairGuild", "Use guild funds first",
-		"Repairs from the guild bank when your guild lets you.")
-	StzxUI:AddCheckbox(page, self, "vendorReport", "Say what was sold and spent",
-		"A line in chat after selling or repairing.")
-	StzxUI:AddHeader(page, "Looting and NPCs")
-	StzxUI:AddCheckbox(page, self, "fastLoot", "Faster looting",
-		"With auto loot on, everything is taken at once, so the loot window barely shows.")
-	StzxUI:AddCheckbox(page, self, "skipGossip", "Skip one-option NPC chat",
-		"Flight masters, bankers, trainers and vendors open their window straight away when they have one chat "
-		.. "option and no quests. Never in dungeons or raids. Hold Shift when you talk to them to see the chat.")
-	StzxUI:AddHeader(page, "Errors")
-	StzxUI:AddCheckbox(page, self, "errorFilter", "Hide repeating combat errors",
-		"The red \"Not enough mana\", \"Out of range\", \"Not ready yet\" and similar messages that repeat "
-		.. "through every fight. Other errors still show.", Helpers.ApplyErrorFilter)
-	StzxUI:AddCheckbox(page, self, "bankMoneyFix", "Fix Blizzard's bank error",
-		"Stops a Blizzard error (BankFrame.lua:43) that pops up when your gold changes after you've used the bank. "
-		.. "Turning it off needs a reload.", function(on)
+	local page = StzxUI:AddSettingsPage("Helpers", "Vendor and loot conveniences, reminders, quieter errors and fishing.")
+	StzxUI:AddHeader(page, "Merchants", nil, "Convenience")
+	StzxUI:AddCheckbox(page, self, "sellGreys", "Sell junk",
+		"Sell grey items when you open a merchant.")
+	local repair = StzxUI:AddCheckbox(page, self, "repair", "Auto repair",
+		"Repair everything at merchants who can, if you have the gold.")
+	StzxUI:Sub(page, repair)
+	StzxUI:AddCheckbox(page, self, "repairGuild", "Guild repairs first",
+		"Use guild bank funds when your guild allows it.")
+	StzxUI:EndSub(page)
+	StzxUI:AddCheckbox(page, self, "vendorReport", "Report in chat",
+		"A chat line with what was sold and spent.")
+	StzxUI:AddHeader(page, "Looting and NPCs", nil, "Convenience")
+	StzxUI:AddCheckbox(page, self, "fastLoot", "Fast loot",
+		"With Auto Loot on, take everything at once so the loot window barely shows.")
+	StzxUI:AddCheckbox(page, self, "skipGossip", "Skip gossip",
+		"Flight masters, bankers, trainers and vendors with one option and no quests open straight away. "
+		.. "Never in instances. Hold Shift to see the chat.")
+	StzxUI:AddHeader(page, "Errors", nil, "Convenience")
+	StzxUI:AddCheckbox(page, self, "errorFilter", "Hide combat spam",
+		"Hide repeating red errors like Not enough mana, Out of range and Not ready yet. Others still show.",
+		Helpers.ApplyErrorFilter)
+	StzxUI:AddCheckbox(page, self, "bankMoneyFix", "Bank error fix",
+		"Stops Blizzard's BankFrame.lua:43 error after using the bank. Turning off needs a reload.", function(on)
 			if on then Helpers.QuietBankMoney() else StzxUI:AskReload() end
 		end)
 end

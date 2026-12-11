@@ -28,7 +28,7 @@ local Reminders = StzxUI:NewModule("Reminders", ADDON_NAME, {
 	inTowns = false,      -- also while resting (towns, inns)
 }, {
 	title = "Reminders",
-	description = "Missing buffs, food and elixirs running out, weapon poisons, gathering tracking, low ammo.",
+	description = "Missing self-buffs, expiring food and elixirs, weapon enchants, gathering tracking and low ammo.",
 })
 ns.Reminders = Reminders
 
@@ -229,25 +229,31 @@ local function Build()
 end
 
 function Reminders:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Reminders")
-	StzxUI:AddCheckbox(page, self, "enabled", "Show reminders",
-		"A small list, out of combat only, when something needs doing. Place it in move mode.", Update)
-	StzxUI:AddCheckbox(page, self, "missingBuffs", "My own buffs missing",
-		"A buff you know but don't have on: Arcane Intellect, your armour, Fortitude, Mark of the Wild, an Aspect, "
-		.. "a paladin aura or blessing... Someone else's group version counts.", Update)
-	StzxUI:AddCheckbox(page, self, "expiring", "Long buffs running out",
-		"Food, elixirs and class buffs of 10 minutes or more, near their end.", Update)
-	StzxUI:AddSlider(page, self, "expiringMinutes", "\"Running out\" means less than",
-		nil, 1, 10, 1, function(value) return ("%d min"):format(value) end, Update)
-	StzxUI:AddCheckbox(page, self, "weaponBuffs", "Weapon poisons and imbues",
-		"Rogues (from level 20) and shamans: nothing on your main-hand weapon, or it's running out.", Update)
-	StzxUI:AddCheckbox(page, self, "tracking", "Gathering tracking off",
-		"Herbalists and miners: neither Find Herbs nor Find Minerals is on.", Update)
-	StzxUI:AddCheckbox(page, self, "ammo", "Low ammo",
-		"Hunters: fewer arrows or bullets than the number below.", Update)
-	StzxUI:AddSlider(page, self, "ammoLow", "Low ammo means fewer than", nil, 50, 1000, 50, nil, Update)
-	StzxUI:AddCheckbox(page, self, "inTowns", "Also in towns and inns",
-		"Off: no reminders while resting.", Update)
+	local page = StzxUI:AddSettingsPage("Helpers", "Vendor and loot conveniences, reminders, quieter errors and fishing.")
+	StzxUI:AddHeader(page, "Reminders", "A small list out of combat when something needs doing. Place it in move mode.",
+		"Reminders")
+	local on = StzxUI:AddCheckbox(page, self, "enabled", "Enable", "Show the reminders list.", Update)
+	StzxUI:Sub(page, on)
+	StzxUI:AddCheckbox(page, self, "missingBuffs", "Missing self-buffs",
+		"A buff you know but don't have on. Arcane Intellect, armour, Fortitude, Mark of the Wild, Aspects, "
+		.. "auras, blessings; group versions count.", Update)
+	local expiring = StzxUI:AddCheckbox(page, self, "expiring", "Expiring buffs",
+		"Food, elixirs and class buffs of 10 min or more near their end.", Update)
+	StzxUI:Sub(page, expiring)
+	StzxUI:AddSlider(page, self, "expiringMinutes", "Warn under",
+		"Minutes left that count as running out.", 1, 10, 1, function(value) return ("%d min"):format(value) end, Update)
+	StzxUI:EndSub(page)
+	StzxUI:AddCheckbox(page, self, "weaponBuffs", "Weapon enchants",
+		"Rogue poisons (level 20+) and shaman imbues missing or running out on your main hand.", Update)
+	StzxUI:AddCheckbox(page, self, "tracking", "Gathering tracking",
+		"Herbalists and miners with neither Find Herbs nor Find Minerals on.", Update)
+	local ammo = StzxUI:AddCheckbox(page, self, "ammo", "Low ammo", "Hunters running low on arrows or bullets.", Update)
+	StzxUI:Sub(page, ammo)
+	StzxUI:AddSlider(page, self, "ammoLow", "Warn under", "Ammo count that counts as low.", 50, 1000, 50, nil, Update)
+	StzxUI:EndSub(page)
+	StzxUI:AddCheckbox(page, self, "inTowns", "In rested areas",
+		"Also remind you in towns and inns.", Update)
+	StzxUI:EndSub(page)
 end
 
 function Reminders:OnEnable()

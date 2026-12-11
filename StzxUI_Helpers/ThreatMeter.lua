@@ -32,7 +32,7 @@ local ThreatMeter = StzxUI:NewModule("ThreatMeter", ADDON_NAME, {
 	warnSound = true,
 }, {
 	title = "Threat Meter",
-	description = "Who has how much threat on your target, with a warning before you pull aggro.",
+	description = "A threat meter for your target, with an aggro warning.",
 })
 
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
@@ -268,25 +268,28 @@ end
 ---------------------------------------------------------------------------
 
 function ThreatMeter:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Combat") -- a part of the Combat page, after its Threat part
+	local page = StzxUI:AddSettingsPage("Combat", "Combat timer, pet and healer mana, threat, swing timer and the marker wheel.") -- the Threat tab of the Combat page
 	StzxUI:AddHeader(page, "Threat meter",
-		"Who has how much threat on your target: each bar is a share of the top threat (whoever has aggro is "
-		.. "at 100%). Place it in move mode. If the game makes threat secret in a fight, the bars still show "
-		.. "but in group order, and there's no warning (\"Check whether threat is readable in fights\" tells you).")
-	StzxUI:AddCheckbox(page, self, "enabled", "Show the threat meter", nil, ThreatMeter.Update)
-	StzxUI:AddCheckbox(page, self, "solo", "Also when I'm not in a group",
-		"Off: only in a party or raid. On: solo too (you and your pet).", ThreatMeter.Update)
-	StzxUI:AddCheckbox(page, self, "onlyInCombat", "Only in combat",
-		"Hide the meter when you're not fighting.", ThreatMeter.Update)
-	StzxUI:AddSlider(page, self, "rows", "Most bars shown", "The top ones when there are more.", 3, MAX_ROWS, 1,
+		"Each bar is a share of the top threat (whoever has aggro is 100%). If threat is secret in a fight, "
+		.. "bars show in group order with no warning.", "Threat")
+	local meterOn = StzxUI:AddCheckbox(page, self, "enabled", "Enable", "Show the threat meter. Place it in move mode.",
+		ThreatMeter.Update)
+	StzxUI:Sub(page, meterOn)
+	StzxUI:AddCheckbox(page, self, "solo", "Show solo",
+		"Also when you're not in a group (you and your pet).", ThreatMeter.Update)
+	StzxUI:AddCheckbox(page, self, "onlyInCombat", "Combat only",
+		"Hide the meter out of combat.", ThreatMeter.Update)
+	StzxUI:AddSlider(page, self, "rows", "Max bars", "The top players when there are more.", 3, MAX_ROWS, 1,
 		function(value) return ("%d"):format(value) end, ThreatMeter.Update)
-	StzxUI:AddHeader(page, "Threat warning")
-	StzxUI:AddCheckbox(page, self, "warn", "Warn me before I pull aggro",
-		"Big text in the middle of the screen when your threat passes the level below, unless you're the one "
-		.. "with aggro. Once per climb: it warns again after you drop well below.")
+	StzxUI:EndSub(page)
+	StzxUI:AddHeader(page, "Aggro warning", nil, "Threat")
+	local warn = StzxUI:AddCheckbox(page, self, "warn", "Enable",
+		"Big text mid-screen when you near pulling aggro (not while tanking). Warns again after you drop well below.")
+	StzxUI:Sub(page, warn)
 	StzxUI:AddSlider(page, self, "warnAt", "Warn at", "Your share of the top threat.", 70, 100, 5,
 		function(value) return ("%d%%"):format(value) end)
-	StzxUI:AddCheckbox(page, self, "warnSound", "With a sound")
+	StzxUI:AddCheckbox(page, self, "warnSound", "Sound", "Play a sound with the warning.")
+	StzxUI:EndSub(page)
 end
 
 function ThreatMeter:OnEnable()

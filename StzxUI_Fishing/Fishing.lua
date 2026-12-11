@@ -38,7 +38,7 @@ local Fishing = StzxUI:NewModule("Fishing", ADDON_NAME, {
 	lureChoice = "BEST", -- "BEST" (biggest bonus you can use) or "WEAKEST" (save the good ones)
 }, {
 	title = "Fishing",
-	description = "A lure timer while you hold a fishing pole, and a log of what you catch in each zone.",
+	description = "A lure timer, a per-zone catch log, and double-click casting with auto lure.",
 })
 
 local function Data()
@@ -346,31 +346,36 @@ end
 ---------------------------------------------------------------------------
 
 function Fishing:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Fishing")
+	local page = StzxUI:AddSettingsPage("Helpers", "Vendor and loot conveniences, reminders, quieter errors and fishing.")
 	local function Update() self:Update() end
-	StzxUI:AddCheckbox(page, self, "lureTimer", "Show the lure timer while I hold a fishing pole",
-		"A small readout you can move in move mode. Hover it to see what you've caught in this zone.", Update)
-	StzxUI:AddCheckbox(page, self, "lureSound", "Chime when the lure runs out", nil)
-	StzxUI:AddCheckbox(page, self, "catchLog", "Log what I catch in each zone",
-		"Saved for all your characters. /stzx fishing lists this zone's catches.")
-	StzxUI:AddCheckbox(page, self, "easyCast", "Double right-click to cast",
-		"While you hold a fishing pole and aren't in a fight, double right-click the world to cast Fishing. "
-		.. "A single right-click still loots the bobber.")
-	StzxUI:AddCheckbox(page, self, "autoLure", "Put a lure on first when there's none",
-		"With double right-click casting: if your pole has no lure and you carry one you can use, the double "
-		.. "right-click puts it on (a few seconds), and the next one casts. Hover the lure timer to see your "
-		.. "tackle box.", Update)
-	StzxUI:AddDropdown(page, self, "lureChoice", "Which lure",
-		"Which lure to put on when you carry more than one.",
-		{ { "BEST", "The best one I can use" }, { "WEAKEST", "The weakest first (save the good ones)" } }, Update)
-	StzxUI:AddButton(page, "Clear the catch log", "Clear", function()
+	StzxUI:AddHeader(page, "Fishing", nil, "Fishing")
+	local timer = StzxUI:AddCheckbox(page, self, "lureTimer", "Lure timer",
+		"Shows while you hold a fishing pole; hover for this zone's catches. Place it in move mode.", Update)
+	StzxUI:Sub(page, timer)
+	StzxUI:AddCheckbox(page, self, "lureSound", "Chime on expiry", "Play a sound when the lure runs out.")
+	StzxUI:EndSub(page)
+	StzxUI:AddCheckbox(page, self, "catchLog", "Catch log",
+		"Log catches per zone for all characters. /stzx fishing lists this zone's.")
+	local cast = StzxUI:AddCheckbox(page, self, "easyCast", "Double-click to cast",
+		"With a pole equipped and out of combat, double right-click the world to cast. A single right-click "
+		.. "still loots the bobber.")
+	StzxUI:Sub(page, cast)
+	local lure = StzxUI:AddCheckbox(page, self, "autoLure", "Auto lure",
+		"If your pole has no lure, the double-click applies one first; the next one casts.", Update)
+	StzxUI:Sub(page, lure)
+	StzxUI:AddDropdown(page, self, "lureChoice", "Lure",
+		"Which lure to use when you carry several.",
+		{ { "BEST", "Best usable" }, { "WEAKEST", "Weakest first" } }, Update)
+	StzxUI:EndSub(page)
+	StzxUI:EndSub(page)
+	StzxUI:AddButton(page, "Catch log", "Clear", function()
 		StzxUI:ShowDialog({
 			title = "Clear catch log",
 			text = "Forget every catch in every zone?",
 			accept = "Clear",
 			onAccept = function() wipe(Data().zones) self:Update() return true end,
 		})
-	end)
+	end, "Forget every logged catch.")
 end
 
 function Fishing:OnEnable()

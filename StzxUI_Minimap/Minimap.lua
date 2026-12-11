@@ -27,7 +27,7 @@ local MinimapModule = StzxUI:NewModule("Minimap", ADDON_NAME, {
 	closeOnClick = false,
 }, {
 	title = "Minimap",
-	description = "A square minimap with a thin border and less clutter. Edit Mode still places it.",
+	description = "A square, tidy minimap and a panel for addon buttons. Edit Mode places it.",
 })
 ns.module = MinimapModule
 
@@ -67,15 +67,15 @@ local function SquareShape()
 end
 
 function MinimapModule:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Minimap")
-	StzxUI:AddHeader(page, "Look", "Place and size the minimap in Edit Mode.")
-	StzxUI:AddCheckbox(page, self, "square", "Square minimap",
-		"Switching back to round needs a reload.", function(on)
+	local page = StzxUI:AddSettingsPage("Bars, Map & Bags", "Action bar looks, the minimap and its addon buttons, and StzxUI's bags.")
+	StzxUI:AddHeader(page, "Minimap", "Place and size it in Edit Mode.", "Minimap")
+	StzxUI:AddCheckbox(page, self, "square", "Square",
+		"A square minimap. Back to round needs a reload.", function(on)
 			if on then Paint() else StzxUI:AskReload("The round minimap comes back after a reload.") end
 		end)
-	StzxUI:AddCheckbox(page, self, "accentBorder", "Border in StzxUI's accent colour", "Black otherwise.", Paint)
-	StzxUI:AddCheckbox(page, self, "hideZoomButtons", "Hide the + and - buttons",
-		"The mouse wheel zooms the minimap anyway.", Paint)
+	StzxUI:AddCheckbox(page, self, "accentBorder", "Accent border", "Border in StzxUI's accent colour; black when off.", Paint)
+	StzxUI:AddCheckbox(page, self, "hideZoomButtons", "Hide zoom buttons",
+		"Hide + and -. The mouse wheel still zooms.", Paint)
 	ns.AddButtonSettings(page, self)
 end
 

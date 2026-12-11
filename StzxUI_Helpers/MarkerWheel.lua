@@ -36,7 +36,7 @@ local MarkerWheel = StzxUI:NewModule("MarkerWheel", ADDON_NAME, {
 	size = 1,     -- scale
 }, {
 	title = "Marker Wheel",
-	description = "Hold a key for a ring of the 8 raid markers at the mouse; let go over one to mark your target.",
+	description = "Hold a key for a ring of raid markers at the mouse; release over one to mark your target.",
 })
 
 local RADIUS, SLICE = 78, 34
@@ -181,17 +181,18 @@ function MarkerWheel.Apply()
 end
 
 function MarkerWheel:OnInitialize()
-	-- A part of the Combat page.
-	local page = StzxUI:AddSettingsPage("Combat")
+	-- The Marker Wheel tab of the Combat page.
+	local page = StzxUI:AddSettingsPage("Combat", "Combat timer, pet and healer mana, threat, swing timer and the marker wheel.")
 	StzxUI:AddHeader(page, "Marker wheel",
-		"Hold the key: the 8 raid markers appear in a ring round the mouse. Let go over one to put it on "
-		.. "your target (over the X in the middle: take its marker off). Let go anywhere else to do nothing, or "
-		.. "just click a marker. Works in fights. While the wheel is on, the key does only this.")
-	StzxUI:AddCheckbox(page, self, "enabled", "Marker wheel on", nil, MarkerWheel.Apply)
-	StzxUI:AddDropdown(page, self, "key", "Wheel key", "Pick a key you don't use for anything else.",
+		"Hold the key for a ring of raid markers at the mouse; release over one to mark your target, over the "
+		.. "middle X to clear it. Works in combat. The key does only this while the wheel is on.", "Marker Wheel")
+	local on = StzxUI:AddCheckbox(page, self, "enabled", "Enable", "Turn the marker wheel on.", MarkerWheel.Apply)
+	StzxUI:Sub(page, on)
+	StzxUI:AddDropdown(page, self, "key", "Key", "Pick a key you don't use for anything else.",
 		KEYS, MarkerWheel.Apply)
-	StzxUI:AddSlider(page, self, "size", "Wheel size", nil, 0.6, 1.6, 0.1,
+	StzxUI:AddSlider(page, self, "size", "Size", "Wheel size.", 0.6, 1.6, 0.1,
 		function(value) return ("%d%%"):format(math.floor(value * 100 + 0.5)) end, MarkerWheel.Apply)
+	StzxUI:EndSub(page)
 end
 
 function MarkerWheel:OnEnable()

@@ -29,7 +29,7 @@ local Inventory = StzxUI:NewModule("Inventory", ADDON_NAME, {
 	tooltipThisCharacter = false, -- also list the character you're on
 }, {
 	title = "Inventory",
-	description = "Remembers the bags, bank and gear of all your characters: tooltips say who else has an item; /stzx items searches them all.",
+	description = "Every character's bags, bank and gear: tooltips say who has an item; /stzx items searches them.",
 })
 ns.Inventory = Inventory
 
@@ -176,13 +176,15 @@ end
 ---------------------------------------------------------------------------
 
 function Inventory:OnInitialize()
-	local page = StzxUI:AddSettingsPage("Inventory")
-	StzxUI:AddHeader(page, "Your items on every character",
-		"Bags and gear are noted as they change; the bank each time you open it. Log in on each character "
-		.. "(and open its bank) once so StzxUI knows what it has.")
-	StzxUI:AddCheckbox(page, self, "tooltips", "Item tooltips list who else has it", nil)
-	StzxUI:AddCheckbox(page, self, "tooltipThisCharacter", "Include the character I'm on", nil)
-	StzxUI:AddButton(page, "Search all characters", "Open", function() ns.OpenWindow() end, "/stzx items does the same.")
+	local page = StzxUI:AddSettingsPage("Inventory", "Every character's bags, bank and gear, searchable and in tooltips.")
+	StzxUI:AddHeader(page, "Alt inventory",
+		"Bags and gear update as they change, the bank when you open it. Log in on each character (and open "
+		.. "its bank) once.", "Inventory")
+	local tips = StzxUI:AddCheckbox(page, self, "tooltips", "Item tooltips", "List which of your characters have the item.")
+	StzxUI:Sub(page, tips)
+	StzxUI:AddCheckbox(page, self, "tooltipThisCharacter", "Include this character", "Count the character you're on too.")
+	StzxUI:EndSub(page)
+	StzxUI:AddButton(page, "Search", "Open", function() ns.OpenWindow() end, "Search all characters. Same as /stzx items.")
 	StzxUI:AddButton(page, "Forget a character", "Choose",
 		function()
 			StzxUI:ShowDialog({
@@ -198,7 +200,7 @@ function Inventory:OnInitialize()
 					return true
 				end,
 			})
-		end)
+		end, "Remove a character's saved items, like a deleted one.")
 end
 
 function Inventory:OnEnable()
