@@ -139,7 +139,8 @@ function Frame:IsShown() return self.shown end
 function Frame:SetScript(name, fn) self.scripts[name] = fn end
 function Frame:RegisterEvent(e) self.events[e] = true end
 function Frame:UnregisterEvent(e) self.events[e] = nil end
-function Frame:RegisterUnitEvent(e, u) self.events[e] = true; self.unitEvents[e] = u end
+-- Like the game's: one or two units (RegisterUnitEvent(event, unit1 [, unit2])).
+function Frame:RegisterUnitEvent(e, u, u2) self.events[e] = true; self.unitEvents[e] = u2 and { [u] = true, [u2] = true } or u end
 function Frame:StartMoving() self.moving = true end
 function Frame:StopMovingOrSizing() self.moving = false end
 function Frame:CreateTexture(_, layer) local t = NewFrame("Texture", nil, self); t.layer = layer; return t end
@@ -305,7 +306,7 @@ local function Fire(event, ...)
 	for _, f in ipairs(frames) do
 		if f.events[event] and f.scripts.OnEvent then
 			local unit = f.unitEvents[event]
-			if not unit or unit == (...) then f.scripts.OnEvent(f, event, ...) end
+			if not unit or unit == (...) or (type(unit) == "table" and unit[(...)]) then f.scripts.OnEvent(f, event, ...) end
 		end
 	end
 end
@@ -5565,6 +5566,155 @@ end)()
 	check(wheel.scale == 1.2, "size")
 	SecureHandlerWrapScript, SecureHandlerSetFrameRef, SetOverrideBindingClick, ClearOverrideBindings = nil, nil, nil, nil
 	check(MW.db.size == 1.2, "...saved")
+end)()
+
+---------------------------------------------------------------------------
+-- HUD styles: Arcs, Brackets and Slab stand in for the player and target frames
+---------------------------------------------------------------------------
+;(function()
+	StartGame(nil)
+	local saved = StzxUIDB.profiles.Default.modules.UnitFrames
+	check(saved.hudStyle == "CLASSIC" and saved.hud.spread == 170, "HUD: classic frames by default, HUD settings saved")
+	check(StzxUI:GetModule("UnitFrames").frames.player, "classic: the player frame is built")
+	log.settings.STZXUI_UNITFRAMES_HUDSTYLE:SetValue("ARCS")
+	check(DialogShown() and DialogText():find("reload"), "picking a HUD style asks for a reload")
+	units.target, unitState.target = nil, nil
+	Reload()
+	local UF = StzxUI:GetModule("UnitFrames")
+	check(StzxUIHUD and UF.frames.player == nil and UF.frames.target == nil, "Arcs: no player or target frame, the HUD instead")
+	check(UF.frames.focus and UF.frames.pet, "...focus and pet frames stay")
+	check(StzxUI.movers.HUD and StzxUI.movers.HUD.category == "Unit frames" and not StzxUI.movers.PlayerFrame,
+		"...the HUD is one movable piece under Unit frames")
+	check(StzxUI.movers.PlayerCastBar and StzxUI.movers.TargetCastBar, "...the cast bars stay")
+	-- The HUD's parts, through the frames it made.
+	local root = StzxUIHUD
+	local P, T, hp, mp, th
+	local v = { P = {}, T = {} }
+	for _, child in ipairs(root.childList or {}) do
+		if child.kind == "StatusBar" and child.file and child.file:find("left%-regular") then hp = child end
+		if child.kind == "StatusBar" and child.file and child.file:find("left%-line") then mp = child end
+		if child.kind == "StatusBar" and child.file and child.file:find("right%-regular") then th = child end
+	end
+	check(hp and mp and th, "Arcs: health, power and target arcs from StzxUI's own art")
+	-- Text blocks hang off the HUD; find them through the click buttons' boxes.
+	P = StzxUIHUDPlayerButton and StzxUIHUDPlayerButton.allPointsOf
+	T = StzxUIHUDTargetButton and StzxUIHUDTargetButton.allPointsOf
+	check(P and T, "click areas sit over the player's and target's numbers")
+	for _, region in ipairs(P.childList or {}) do
+		if region.kind == "FontString" and region.font and region.font.size == 42 then v.P.big = region end
+		if region.kind == "FontString" and region.font and region.font.size == 12 then v.P.name = region end
+		if region.kind == "FontString" and region.font and region.font.size == 16 then v.P.line = region end
+		if region.kind == "FontString" and region.font and region.font.size == 18 and region.color[2] > 0.9 then v.P.heal = region end
+		if region.kind == "FontString" and region.font and region.font.size == 18 and region.color[2] < 0.9 then v.P.pct = region end
+	end
+	for _, region in ipairs(T.childList or {}) do
+		if region.kind == "FontString" and region.font and region.font.size == 42 then v.T.big = region end
+		if region.kind == "FontString" and region.font and region.font.size == 12 then v.T.name = region end
+		if region.kind == "FontString" and region.font and region.font.size == 16 then v.T.line = region end
+		if region.kind == "FontString" and region.font and region.font.size == 11 and not v.T.status then v.T.status = region end
+	end
+	check(v.P.big.text == "530" and v.P.pct.text == "76%" and v.P.name.text == "STRIKEZX  ·  18",
+		"player: big health number, percent, name and level")
+	check(v.P.line.text == "MANA 83%", "player: mana as a percent")
+	check(hp.value == 530 and hp.max == 700 and mp.value == 18200, "arcs filled from health and mana")
+	check(hp.colour[1] == 0.93, "a shaman's blue health beside mana blue goes white, so the two read apart")
+	check(not T.shown and not th.shown, "no target: the target side is hidden")
+	check(not StzxUIHUDPlayerButton.mouseEnabled and StzxUIHUDTargetButton.unitWatch,
+		"click-through by default; the target's click area shows only with a target")
+	check(StzxUIHUDPlayerButton.attributes["*type1"] == "target" and StzxUIHUDPlayerButton.attributes["*type2"] == "togglemenu",
+		"...when on: left-click targets, right-click opens the menu")
+	log.settings.STZXUI_UNITFRAMESHUD_CLICKABLE:SetValue(true)
+	check(StzxUIHUDPlayerButton.mouseEnabled and StzxUIHUDTargetButton.mouseEnabled, "Click the HUD: the click areas take clicks")
+
+	-- Target: an elite hostile NPC that's after you
+	units.target = { name = "Murloc Raider", isPlayer = false }
+	unitState.target = { hp = 120, hpMax = 480, reaction = 2, level = 17, classification = "elite", attackable = true }
+	units.targettarget, unitState.targettarget = units.player, unitState.player
+	Fire("PLAYER_TARGET_CHANGED")
+	check(T.shown and th.shown and v.T.big.text == "25%" and v.T.line.text == "120 HP", "target: percent big, health under it")
+	check(v.T.name.text == "MURLOC RAIDER  ·  17+" and th.colour[1] == 0.85, "target: name, elite level, hostile red")
+	check(v.T.status.text == "ON YOU", "target: ON YOU when it's after you")
+	units.targettarget, unitState.targettarget = nil, nil
+	Fire("UNIT_TARGET", "target")
+	check(v.T.status.text == "", "...gone when it isn't")
+
+	-- Secret values in a fight
+	unitState.player.hp = SECRET
+	Fire("UNIT_HEALTH", "player")
+	check(hp.value == SECRET and v.P.big.text == SECRET_TEXT and v.P.pct.text == SECRET_TEXT,
+		"secret health goes straight to the arc and the text, no errors")
+	unitState.player.hp = 530
+
+	-- Incoming heals: on Arcs, a heal arc filled to health + heals (plain numbers only)
+	function UnitGetIncomingHeals(u) return unitState[u] and unitState[u].incoming end
+	unitState.player.incoming = 100
+	Fire("UNIT_HEAL_PREDICTION", "player")
+	check(hp.healArc.shown and hp.healArc.value == 630 and v.P.heal.text == "+100", "incoming heal: green arc to 630, +100")
+	unitState.player.incoming = SECRET
+	Fire("UNIT_HEAL_PREDICTION", "player")
+	check(not hp.healArc.shown and v.P.heal.text == "", "a secret heal can't be added up: the heal arc hides")
+	unitState.player.incoming = nil
+
+	-- Live settings
+	log.settings.STZXUI_UNITFRAMESHUD_SPREAD:SetValue(200)
+	check(root.w == 2 * (200 + 2 * 55 + 14 + 230), "distance from the middle: the HUD widens")
+	log.settings.STZXUI_UNITFRAMESHUD_WEIGHT:SetValue("BOLD")
+	check(hp.file:find("hud%-arc%-left%-bold%.png$") and th.file:find("hud%-arc%-right%-bold%.png$"), "weight: bold arcs")
+	log.settings.STZXUI_UNITFRAMESHUD_SHOWPOWER:SetValue(false)
+	check(not mp.shown and v.P.line.text == "", "power bar off")
+	log.settings.STZXUI_UNITFRAMESHUD_SHOWPOWER:SetValue(true)
+
+	-- Test frames in move mode: a made-up target to place
+	units.target, unitState.target = nil, nil
+	Fire("PLAYER_TARGET_CHANGED")
+	StzxUI:SetTestMode(true)
+	check(T.shown and v.T.name.text == "BURLY ROCKJAW TROGG  ·  12", "test frames: a sample target")
+	StzxUI:SetTestMode(false)
+	check(not T.shown, "...gone again")
+
+	-- Combo points for a rogue
+	unitState.player.class = "ROGUE"
+	unitState.player.combo = 3
+	units.target = { name = "Kobold", isPlayer = false }
+	unitState.target = { hp = 50, hpMax = 100, reaction = 2, level = 5, attackable = true }
+	Fire("PLAYER_TARGET_CHANGED")
+	local combo
+	for _, child in ipairs(root.childList or {}) do if child.pips then combo = child end end
+	check(combo and combo.shown and combo.pips[3].value == 3, "combo points on the target side")
+	unitState.player.class = "SHAMAN"
+
+	-- Brackets: straight bars, heals as a stretch that copes with secrets
+	saved = StzxUIDB.profiles.Default.modules.UnitFrames
+	saved.hudStyle = "BRACKETS"
+	Reload()
+	local bars = {}
+	for _, child in ipairs(StzxUIHUD.childList or {}) do if child.kind == "StatusBar" then bars[#bars + 1] = child end end
+	check(#bars == 3 and bars[1].heal and bars[3].heal, "Brackets: three upright bars, with heal stretches")
+	unitState.player.incoming = SECRET
+	Fire("UNIT_HEAL_PREDICTION", "player")
+	check(bars[1].healClip.shown and bars[1].heal.value == SECRET, "Brackets: a secret heal still shows as a stretch")
+	unitState.player.incoming = nil
+
+	-- Slab: wide blocks; the target's power row says who it's after
+	saved.hudStyle = "SLAB"
+	units.targettarget, unitState.targettarget = units.player, unitState.player
+	unitState.target.classification = "elite"
+	Reload()
+	local TS = StzxUIHUDTargetButton.allPointsOf
+	local rowRight, level
+	for _, region in ipairs(TS.childList or {}) do
+		if region.kind == "FontString" and region.text == "YOU" then rowRight = region end
+		if region.kind == "FontString" and region.text == "5+" then level = region end
+	end
+	check(rowRight and rowRight.color[1] == 1, "Slab: TARGETING YOU, in red")
+	check(level and level.color[1] == 0.95, "Slab: an elite's level in gold")
+	units.targettarget, unitState.targettarget = nil, nil
+	UnitGetIncomingHeals = nil
+	saved.hudStyle = "CLASSIC"
+	units.target, unitState.target = nil, nil
+	unitState.player.combo = nil
+	Reload()
+	check(StzxUI:GetModule("UnitFrames").frames.player, "back to classic: the player frame returns")
 end)()
 
 io.write(("%d passed, %d failed\n"):format(passes, failures))

@@ -86,6 +86,7 @@ local function HealthPercent(unit)
 	if current and maximum and maximum > 0 then return current / maximum * 100 end
 	return 0
 end
+ns.HealthPercent = HealthPercent -- also used by the HUD styles (HUD.lua)
 
 local function UpdateHealth(frame)
 	local unit, settings = frame.unit, frame.settings

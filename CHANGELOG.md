@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Changed
+- Unit frames: **Frame style** (Unit Frames page): keep StzxUI's Classic player and target frames, or pick a bold HUD instead (applies after a reload):
+  - Arcs: curved bars framing your character (health, with mana/rage/energy just outside it) and your target's on the other side, big numbers beside each.
+  - Brackets: the same with straight upright bars.
+  - Slab: two wide blocks, you on the left and your target on the right: name and level, a big number, a solid bar and a power row.
+  - Each shows your target's percent and health, ON YOU when it's after you, your threat, combo points (rogue, druid in cat form), incoming heals (a green stretch and +340) and the target's buffs and debuffs. Focus, target of target, pet and the cast bars stay as they are.
+  - HUD options: weight (thin, regular, bold), distance from the middle (Ctrl + mouse wheel on the HUD in move mode), height, space before the numbers, power bar, target, class-coloured health, incoming heals, target's auras, and Click the HUD (off by default so clicks go through to the world). Move mode places it as one piece; test frames show a sample target.
+  - Idea from the Iko plugin for DaylightUI; StzxUI's own code and arc art (`StzxUI_UnitFrames/Media/hud-arc-*.png`).
 - Welcome splash: much smaller. The splash now shows a window of the art instead of the whole sheet - Scott's grid pulled in 4 cells each side and 1 down from the top (1088x904 of the 2048x1024, edges landing on the art's own grid lines): about a third of the screen area it used to take. The /stzx skins card came off the bottom (it's still `/stzx skins`, and on the options page); Settings and Layout stay.
 - Starter layouts: Strikezx's StzxUI profile and Edit Mode layout updated again (Dec 3: includes bags, marker wheel and click-casting settings).
 - Starter layouts: Strikezx's StzxUI profile and Edit Mode layout updated (Profiles page). The Edit Mode layout pins the main action bars to the bottom of the screen and moves the buffs, quest tracker, tooltip, cast bar and Cooldown Manager; the StzxUI profile turns on the newer features (nameplate aura row, rare glow and alerts, layer readout, fishing easy cast and auto lure) and moves a few frames.

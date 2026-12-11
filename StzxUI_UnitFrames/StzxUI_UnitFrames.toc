@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: |cff4fc3f7Stzx|rUI - Unit Frames
-## Notes: StzxUI's unit frames (player, target, focus, target-of-target, pet) and party and raid frames.
+## Notes: StzxUI's unit frames (player, target, focus, target-of-target, pet), HUD styles (Arcs, Brackets, Slab) and party and raid frames.
 ## Author: Strikezx
 ## Category: |cff4fc3f7Stzx|rUI
 ## Group: StzxUI
@@ -15,6 +15,7 @@ Auras.lua
 Frame.lua
 CastBar.lua
 HideBlizzard.lua
+HUD.lua
 UnitFrames.lua
 Group.lua
 GroupFrames.lua

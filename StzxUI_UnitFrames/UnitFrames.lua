@@ -1,6 +1,8 @@
 -- StzxUI Unit Frames: the module
 -- Player, target and focus frames (each with its own cast bar), plus small
 -- target-of-target and pet frames. All movable and resizable in move mode.
+-- "Frame style" swaps the player and target frames for a HUD style (Arcs,
+-- Brackets or Slab, see HUD.lua); everything else stays.
 -- Settings: StzxUI > Unit Frames.
 
 local ADDON_NAME, ns = ...
@@ -55,9 +57,15 @@ local SPECS = {
 		at = { -510, -150 } },
 }
 
+local HUD = ns.HUD
+-- The frames a HUD style stands in for.
+local HUD_UNITS = { player = true, target = true }
+
 local UnitFrames = StzxUI:NewModule("UnitFrames", ADDON_NAME, {
 	hideBlizzard = true,   -- hide Blizzard's frames where StzxUI shows its own
 	healthColour = "CLASS", -- "CLASS" (class / reaction colour) or "GREEN"
+	hudStyle = "CLASSIC",  -- "CLASSIC" (the frames) or a HUD style: "ARCS", "BRACKETS", "SLAB"
+	hud = HUD.DEFAULTS,
 	player = FRAME_DEFAULTS,
 	target = FRAME_DEFAULTS,
 	focus = FRAME_DEFAULTS,
@@ -107,6 +115,7 @@ end
 local function RefreshAll()
 	for _, frame in pairs(frames) do ns.UpdateUnitFrame(frame) end
 	for _, bar in pairs(castBars) do ns.RefreshCastBar(bar) end
+	HUD.Refresh()
 end
 
 ---------------------------------------------------------------------------
@@ -168,6 +177,40 @@ local function AddFrameOptions(page, spec)
 		"Above or below the frame.", { { "ABOVE", "Above the frame" }, { "BELOW", "Below the frame" } }, RefreshAll)
 end
 
+-- The HUD styles' own options (live, except the style itself).
+local function AddHUDOptions(page)
+	local owner = { name = "UnitFramesHUD", db = UnitFrames.db.hud, defaults = HUD.DEFAULTS }
+	local function Relayout() HUD.Layout() end
+	StzxUI:AddHeader(page, "HUD styles (Arcs, Brackets, Slab)",
+		"These apply while Frame style is set to a HUD style.")
+	StzxUI:AddDropdown(page, owner, "weight", "Weight", "How thick the arcs and bars are.", HUD.WEIGHTS, Relayout)
+	StzxUI:AddSlider(page, owner, "spread", "Distance from the middle",
+		"How far each side sits from the HUD's middle: wider for a far camera, closer for a near one. "
+		.. "In move mode, Ctrl + mouse wheel on the HUD does the same.",
+		60, 400, 5, function(value) return ("%d px"):format(value) end, Relayout)
+	StzxUI:AddSlider(page, owner, "height", "Height (Arcs, Brackets)", "How tall the arcs and upright bars are.",
+		120, 420, 10, function(value) return ("%d px"):format(value) end, Relayout)
+	StzxUI:AddSlider(page, owner, "gap", "Space before the numbers", "Between each bar and its numbers.",
+		0, 60, 1, function(value) return ("%d px"):format(value) end, Relayout)
+	StzxUI:AddCheckbox(page, owner, "showPower", "Power bar",
+		"Your mana, rage or energy beside your health.", Relayout)
+	StzxUI:AddCheckbox(page, owner, "showTarget", "Target",
+		"Your target on the right, in red, yellow or green (players in their class colour).", RefreshAll)
+	StzxUI:AddCheckbox(page, owner, "classColour", "Class-coloured health",
+		"Your health in your class colour (white when it would look too like your power colour). Off: white.",
+		RefreshAll)
+	StzxUI:AddCheckbox(page, owner, "healPrediction", "Incoming heals",
+		"While a heal is on its way, a soft green stretch past the health and +340 by the percent. "
+		.. "In a fight the game may hide the amount: Brackets and Slab still show the stretch, Arcs hides it then.",
+		RefreshAll)
+	StzxUI:AddCheckbox(page, owner, "targetAuras", "Target's buffs and debuffs",
+		"Under the target's side, using the target frame's aura settings below (size, only mine, buffs, debuffs).",
+		RefreshAll)
+	StzxUI:AddCheckbox(page, owner, "clickable", "Click the HUD",
+		"Left-click your name or numbers to target, right-click for the menu. Off: clicks go through to the "
+		.. "world (the HUD sits round your character). (Applies out of combat.)", function() HUD.ApplyClicks() end)
+end
+
 function UnitFrames:OnInitialize()
 	local page = StzxUI:AddSettingsPage("Unit Frames")
 	StzxUI:AddHeader(page, "All frames")
@@ -180,8 +223,13 @@ function UnitFrames:OnInitialize()
 	StzxUI:AddDropdown(page, self, "healthColour", "Health bar colour",
 		"Class colour for players and friendly/neutral/hostile colours for others, or always green.",
 		{ { "CLASS", "Class and reaction" }, { "GREEN", "Green" } }, RefreshAll)
+	StzxUI:AddDropdown(page, self, "hudStyle", "Frame style",
+		"Classic: StzxUI's player and target frames. Arcs, Brackets and Slab: a bold HUD for you and your "
+		.. "target instead (focus, target of target, pet and the cast bars stay). Applies after a reload.",
+		HUD.STYLES, function() StzxUI:AskReload("The new frame style shows after a reload.") end)
 	StzxUI:AddButton(page, "Place the frames", "Move mode",
 		function() StzxUI:EnterMoveMode() end, "Drag, resize (mouse wheel) and line up the frames.")
+	AddHUDOptions(page)
 	for _, spec in ipairs(SPECS) do AddFrameOptions(page, spec) end
 end
 
@@ -191,17 +239,21 @@ end
 
 function UnitFrames:HideBlizzard()
 	if not self.db.hideBlizzard then return end
+	local hudOn = HUD.IsOn(self.db)
 	for _, spec in ipairs(SPECS) do
-		if self.db[spec.unit].enabled then ns.HideBlizzardFrames(spec.unit) end
+		if self.db[spec.unit].enabled or (hudOn and HUD_UNITS[spec.unit]) then ns.HideBlizzardFrames(spec.unit) end
 	end
 end
 
 local function Build(self)
 	local db = self.db
+	local hudOn = HUD.IsOn(db)
 	for _, spec in ipairs(SPECS) do
 		local settings = db[spec.unit]
-		if settings.enabled then
-			local name = "StzxUI" .. spec.key .. "Frame"
+		-- With a HUD style, the HUD stands in for the player and target frames.
+		local byHUD = hudOn and HUD_UNITS[spec.unit]
+		local name = "StzxUI" .. spec.key .. "Frame"
+		if settings.enabled and not byHUD then
 			local size = spec.small and ns.SIZES.compact or ns.SIZES.full
 			local frame = ns.CreateUnitFrame(spec.unit, name, spec.side, settings, size)
 			frames[spec.unit] = frame
@@ -216,19 +268,21 @@ local function Build(self)
 					ns.ApplyWidth(spec.unit, settings.width)
 				end,
 			})
+		end
 
-			if spec.cast then
-				local bar = ns.CreateCastBar(spec.unit, name .. "CastBar", function() return settings.castBar end)
-				castBars[spec.unit] = bar
-				StzxUI:RegisterMover(spec.key .. "CastBar", bar, {
-					label = spec.title .. " cast bar",
-					category = "Unit frames",
-					default = { "CENTER", "CENTER", spec.castAt[1], spec.castAt[2] },
-					isShown = function() return settings.castBar end,
-				})
-			end
+		-- Cast bars are frames of their own: they stay with a HUD style too.
+		if spec.cast and (settings.enabled or byHUD) then
+			local bar = ns.CreateCastBar(spec.unit, name .. "CastBar", function() return settings.castBar end)
+			castBars[spec.unit] = bar
+			StzxUI:RegisterMover(spec.key .. "CastBar", bar, {
+				label = spec.title .. " cast bar",
+				category = "Unit frames",
+				default = { "CENTER", "CENTER", spec.castAt[1], spec.castAt[2] },
+				isShown = function() return settings.castBar end,
+			})
 		end
 	end
+	if hudOn then HUD.Build(db) end
 	self:HideBlizzard()
 	RefreshAll()
 end
