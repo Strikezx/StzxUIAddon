@@ -8,6 +8,7 @@ local StzxUI = _G.StzxUI
 
 local PARTY_DEFAULTS = {
 	enabled = true,
+	look = "CLASSIC",       -- "CLASSIC" (the party frames) or "FLANKS" (beside the HUD, Flanks.lua)
 	showPlayer = true,      -- yourself at the top of the party
 	showSolo = false,       -- show your own frame even when not in a group
 	width = 150,
@@ -160,6 +161,11 @@ function GroupFrames:OnInitialize()
 	local party = { name = "GroupParty", db = self.db.party, defaults = PARTY_DEFAULTS }
 	StzxUI:AddHeader(page, "Party")
 	StzxUI:AddCheckbox(page, party, "enabled", "Show StzxUI party frames", nil, NeedsReload)
+	StzxUI:AddDropdown(page, party, "look", "Party look",
+		"Classic: the party frames below. Flanks: your party two either side of the HUD, with a big percent and "
+		.. "a thin bar each; click to target, and click-casting works on them. Flanks needs a HUD style "
+		.. "(Unit Frames > Frame style); without one, the classic frames show. Applies after a reload.",
+		{ { "CLASSIC", "Classic frames" }, { "FLANKS", "Flanks: beside the HUD" } }, NeedsReload)
 	StzxUI:AddCheckbox(page, party, "showPlayer", "Include yourself", nil, Refresh)
 	StzxUI:AddCheckbox(page, party, "showSolo", "Show even when not in a group",
 		"Handy for setting things up. Needs a reload.", NeedsReload)
@@ -222,7 +228,9 @@ local SPOTS = {
 local function Build(self)
 	for _, kind in ipairs({ "party", "raid" }) do
 		local settings = self.db[kind]
-		if settings.enabled then
+		-- Flanks: the party sits either side of the HUD instead (if one is on).
+		local flanks = kind == "party" and settings.enabled and settings.look == "FLANKS" and ns.Flanks.Build()
+		if settings.enabled and not flanks then
 			local spot = SPOTS[kind]
 			-- An ordinary box the size of a full group: this is what moves.
 			local area = CreateFrame("Frame", "StzxUI" .. spot.key, UIParent)

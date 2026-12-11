@@ -812,6 +812,7 @@ end)
 -- Click-casting changed: every button now (or when the fight ends).
 function ns.RefreshClickCast()
 	for _, header in pairs(headers) do ApplyLayout(header) end
+	if ns.Flanks then ns.Flanks.RefreshClickCast() end
 end
 
 function ns.RefreshGroups()

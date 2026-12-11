@@ -18,4 +18,5 @@ HideBlizzard.lua
 HUD.lua
 UnitFrames.lua
 Group.lua
+Flanks.lua
 GroupFrames.lua

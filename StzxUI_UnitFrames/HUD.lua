@@ -12,6 +12,8 @@
 --   Brackets   the same, with straight upright bars
 --   Slab       two wide blocks, you left and your target right: name and
 --              level, a big number, a solid bar, then a power row
+--   Hairline   the same blocks with thin lines instead of bars (light and
+--              quiet: the numbers do the talking)
 --
 -- The idea comes from the Iko plugin for DaylightUI (Scott liked its HUD
 -- styles); this is StzxUI's own code and art (Media/hud-arc-*.png).
@@ -39,6 +41,7 @@ HUD.STYLES = {
 	{ "ARCS", "Arcs: curved bars around you" },
 	{ "BRACKETS", "Brackets: upright bars around you" },
 	{ "SLAB", "Slab: wide blocks with solid bars" },
+	{ "HAIRLINE", "Hairline: big numbers over thin lines" },
 }
 HUD.WEIGHTS = { { "THIN", "Thin" }, { "REGULAR", "Regular" }, { "BOLD", "Bold" } }
 
@@ -81,6 +84,7 @@ local CURVE_X = 8 + 32 / 2   -- the curve's middle, from the image's outer edge
 -- Straight bars: { health, power } thickness.
 local BRACKET = { THIN = { 6, 3 }, REGULAR = { 10, 5 }, BOLD = { 14, 7 } }
 local SLAB = { THIN = { 8, 4 }, REGULAR = { 12, 6 }, BOLD = { 16, 8 } }
+local HAIRLINE = { THIN = { 1, 1 }, REGULAR = { 2, 1 }, BOLD = { 3, 2 } }
 
 local TEXT_W = 230   -- Arcs / Brackets: the number block beside each bar
 local SLAB_W = 300   -- Slab: each block's width
@@ -323,7 +327,7 @@ end
 --   [=========== health ===========]
 --   MANA                     64%
 --   [====== power ======]           (target: combo points here)
-local function SlabSide(parent, right)
+local function SlabSide(parent, right, bigSize)
 	local t = { right = right, slab = true }
 	local align = right and "RIGHT" or "LEFT"
 	t.box = CreateFrame("Frame", nil, parent)
@@ -336,7 +340,7 @@ local function SlabSide(parent, right)
 	t.level:SetPoint("TOPRIGHT")
 	t.threat = Text(t.box, LABEL_FONT, 11, COLOUR.label, "RIGHT")
 	t.threat:SetPoint("RIGHT", t.level, "LEFT", -10, 0)
-	t.big = Text(t.box, NUMBER_FONT, 46, COLOUR.value, align)
+	t.big = Text(t.box, NUMBER_FONT, bigSize or 46, COLOUR.value, align)
 	t.big:SetPoint(right and "TOPRIGHT" or "TOPLEFT", t.box, right and "TOPRIGHT" or "TOPLEFT", 0, -14)
 	t.pct = Text(t.box, NUMBER_FONT, 20, COLOUR.label, align)
 	if right then t.pct:SetPoint("BOTTOMRIGHT", t.big, "BOTTOMLEFT", -10, 5)
@@ -442,16 +446,17 @@ local function MakeBrackets()
 	return v
 end
 
-local function MakeSlab()
-	local v = { style = "SLAB" }
-	v.P = SlabSide(root, false)
-	v.T = SlabSide(root, true)
+-- Slab and Hairline: the same two blocks; `sizes` is how thick the lines are.
+local function MakeBlocks(style, sizes, bigSize)
+	local v = { style = style, sizes = sizes }
+	v.P = SlabSide(root, false, bigSize)
+	v.T = SlabSide(root, true, bigSize)
 	v.hp, v.mp, v.th = v.P.bar, v.P.mp, v.T.bar
 	v.T.mp:Hide() -- the target's power row holds its combo points instead
 	AddHealBar(v.hp)
 	AddHealBar(v.th)
 	function v.Layout()
-		local size = SLAB[Weight()]
+		local size = sizes[Weight()]
 		for _, t in ipairs({ v.P, v.T }) do
 			t.bar:SetHeight(size[1])
 			t.mp:SetHeight(size[2])
@@ -465,6 +470,9 @@ local function MakeSlab()
 	end
 	return v
 end
+
+local function MakeSlab() return MakeBlocks("SLAB", SLAB, 46) end
+local function MakeHairline() return MakeBlocks("HAIRLINE", HAIRLINE, 52) end
 
 ---------------------------------------------------------------------------
 -- Updating
@@ -714,7 +722,7 @@ function HUD.Layout()
 	local combo, T = view.combo, view.T
 	combo:ClearAllPoints()
 	if T.slab then
-		combo:Layout(SLAB_W * 0.6, SLAB[Weight()][2] + 2)
+		combo:Layout(SLAB_W * 0.6, math.max(4, view.sizes[Weight()][2] + 2))
 		combo:SetPoint("TOPRIGHT", T.rowLeft, "BOTTOMRIGHT", 0, -4)
 		combo:SetPoint("RIGHT", T.box, "RIGHT")
 	else
@@ -803,7 +811,7 @@ local function MakeAuraAnchor(parent, right)
 	return anchor
 end
 
-local MAKERS = { ARCS = MakeArcs, BRACKETS = MakeBrackets, SLAB = MakeSlab }
+local MAKERS = { ARCS = MakeArcs, BRACKETS = MakeBrackets, SLAB = MakeSlab, HAIRLINE = MakeHairline }
 
 IsOn = function(settings)
 	return MAKERS[(settings or db).hudStyle] ~= nil
@@ -880,6 +888,11 @@ function HUD.Build(unitFramesDB)
 	HUD.Layout()
 	return root
 end
+
+-- Shared with the Flanks party look (Flanks.lua).
+HUD.NewBar, HUD.AddHealBar, HUD.Text, HUD.Paint, HUD.COLOUR = NewBar, AddHealBar, Text, Paint, COLOUR
+HUD.NUMBER_FONT, HUD.LABEL_FONT = NUMBER_FONT, LABEL_FONT
+function HUD.Settings() return hud end
 
 -- For tests.
 function HUD.View() return view end

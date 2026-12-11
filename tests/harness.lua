@@ -933,6 +933,15 @@ local function InstallClient()
 		for _, sp in ipairs(extra.spellbook or {}) do if sp.spellID == id then return not sp.selfOnly end end
 		return false
 	end
+	-- Swing timer: the game's swing events (Blizzard_SwingTimer / C_SwingTimer).
+	C_Spell.IsCurrentSpell = function(name) return extra.currentSpell == name end
+	Enum.PlayerSwingType = { MainHand = 0, OffHand = 1, Ranged = 2 }
+	C_SwingTimer = {
+		EnableRangeCheck = function(t, on) extra.swingRangeChecks = extra.swingRangeChecks or {}; extra.swingRangeChecks[t] = on end,
+		IsTargetWithinSwingRange = function(t) return extra.swingInRange and extra.swingInRange[t] end,
+	}
+	-- Main hand, off hand, ranged swing times (0 / nil: no such weapon).
+	function UnitAttackSpeed() local s = extra.speeds or { 2.6 } return s[1], s[2], s[3] end
 	Enum.SpellBookSpellBank = { Player = 0, Pet = 1 }
 	Enum.SpellBookItemType = { None = 0, Spell = 1, FutureSpell = 2, PetAction = 3, Flyout = 4 }
 	C_Minimap = {
@@ -1424,6 +1433,7 @@ log.settings.STZXUI_SECTION_REMINDERS:SetValue(false)
 log.settings.STZXUI_SECTION_WORLDPVP:SetValue(false)
 log.settings.STZXUI_SECTION_THREATMETER:SetValue(false)
 log.settings.STZXUI_SECTION_FLIGHTTIMER:SetValue(false)
+log.settings.STZXUI_SECTION_SWINGTIMER:SetValue(false)
 Reload()
 check(not StzxUI:GetModule("Info").active and StzxUI.movers.InfoStats == nil and not Category("Info & Data Bars"), "Info stays off: no frames, no page")
 check(log.settings.STZXUI_SECTION_INFO:GetValue() == false, "its switch shows off")
@@ -1444,6 +1454,7 @@ log.settings.STZXUI_SECTION_FISHING:SetValue(true)
 log.settings.STZXUI_SECTION_BLIZZARDFRAMES:SetValue(true)
 log.settings.STZXUI_SECTION_THREATMETER:SetValue(true)
 log.settings.STZXUI_SECTION_FLIGHTTIMER:SetValue(true)
+log.settings.STZXUI_SECTION_SWINGTIMER:SetValue(true)
 check(StzxUIDB.profiles.Default.enabled.Info == nil, "switching on clears the flag")
 Reload()
 check(StzxUI:GetModule("Info").enabled and StzxUI.movers.InfoStats, "Info back after reload")
@@ -2725,6 +2736,7 @@ log.settings.STZXUI_SECTION_GROUPFRAMES:SetValue(false)
 log.settings.STZXUI_SECTION_NAMEPLATES:SetValue(false)
 log.settings.STZXUI_SECTION_THREATMETER:SetValue(false)
 log.settings.STZXUI_SECTION_FLIGHTTIMER:SetValue(false)
+log.settings.STZXUI_SECTION_SWINGTIMER:SetValue(false)
 Reload()
 SlashCmdList.STZXUI("test")
 check(lastPrint():find("nothing has test frames", 1, true), "Party & Raid off: says so")
@@ -2735,6 +2747,7 @@ log.settings.STZXUI_SECTION_GROUPFRAMES:SetValue(true)
 log.settings.STZXUI_SECTION_NAMEPLATES:SetValue(true)
 log.settings.STZXUI_SECTION_THREATMETER:SetValue(true)
 log.settings.STZXUI_SECTION_FLIGHTTIMER:SetValue(true)
+log.settings.STZXUI_SECTION_SWINGTIMER:SetValue(true)
 Reload()
 
 ---------------------------------------------------------------------------
@@ -3977,7 +3990,7 @@ do -- Tabs along the top; the sidebar lists the open tab's pages only.
 	check(not byTitle["Moving Windows"] and not byTitle["Blizzard Frames"] and not byTitle.Info,
 		"the old Moving Windows, Blizzard Frames and Info pages are gone")
 	check(Headers("Combat") == "Combat timer,Pet,Taunts, interrupts and other cooldowns,Healers' mana,Threat,"
-		.. "Threat meter,Threat warning,Marker wheel", "Combat page: the threat meter's parts follow Combat's Threat part, then the marker wheel")
+		.. "Threat meter,Threat warning,Swing timer,Marker wheel", "Combat page: the threat meter's parts follow Combat's Threat part, then the swing timer and the marker wheel")
 	check(Headers("PvP") == "Enemies nearby,Kill on sight,Battlegrounds", "PvP page: World PvP's parts, then Battlegrounds")
 	check(not byTitle["Threat Meter"] and not byTitle["World PvP"] and not byTitle.Battlegrounds,
 		"the old Threat Meter, World PvP and Battlegrounds pages are gone")
@@ -5715,6 +5728,140 @@ end)()
 	unitState.player.combo = nil
 	Reload()
 	check(StzxUI:GetModule("UnitFrames").frames.player, "back to classic: the player frame returns")
+end)()
+
+;(function()
+	---------------------------------------------------------------------------
+	-- Hairline: the Slab blocks with thin lines
+	---------------------------------------------------------------------------
+	StartGame(nil)
+	local saved = StzxUIDB.profiles.Default.modules.UnitFrames
+	saved.hudStyle = "HAIRLINE"
+	units.target, unitState.target = nil, nil
+	Reload()
+	local box = StzxUIHUDPlayerButton and StzxUIHUDPlayerButton.allPointsOf
+	local bars, big = {}, nil
+	for _, child in ipairs(box and box.childList or {}) do
+		if child.kind == "StatusBar" then bars[#bars + 1] = child end
+		if child.kind == "FontString" and child.font and child.font.size == 52 then big = child end
+	end
+	check(#bars == 2 and bars[1].h == 2 and bars[2].h == 1, "Hairline: a 2 px health line and a 1 px power line")
+	check(big and big.text == "530", "Hairline: the big number")
+	log.settings.STZXUI_UNITFRAMESHUD_WEIGHT:SetValue("BOLD")
+	check(bars[1].h == 3 and bars[2].h == 2, "Hairline: bold is 3 px and 2 px")
+
+	---------------------------------------------------------------------------
+	-- Flanks: the party either side of the HUD
+	---------------------------------------------------------------------------
+	local GF = StzxUIDB.profiles.Default.modules.GroupFrames
+	check(GF.party.look == "CLASSIC", "Party look: classic by default")
+	log.settings.STZXUI_GROUPPARTY_LOOK:SetValue("FLANKS")
+	check(DialogShown(), "picking Flanks asks for a reload")
+	saved.hudStyle = "ARCS"
+	StzxUIDB.profiles.Default.modules.GroupFrames.clickCast.shift1 = "Healing Wave"
+	function UnitThreatSituation(u) return unitState[u] and unitState[u].threat end
+	function UnitGetIncomingHeals(u) return unitState[u] and unitState[u].incoming end
+	units.party1 = { name = "Liala", surname = "Brightwood", isPlayer = true }
+	unitState.party1 = { class = "DRUID", hp = 300, hpMax = 400, threat = 3, incoming = 50 }
+	units.party3 = { name = "Gorr", isPlayer = true }
+	unitState.party3 = { class = "SHAMAN", hp = 0, hpMax = 500, dead = true }
+	group.kind, group.units = "party", { "party1", "party3" }
+	Reload()
+	check(StzxUIFlanks and StzxUI.movers.PartyFrames == nil, "Flanks built beside the HUD, instead of the party frames")
+	check(StzxUIFlanks.stateDriver and StzxUIFlanks.stateDriver.condition:find("[group:raid] hide", 1, true),
+		"...steps aside in a raid (secure state driver)")
+	local b1 = StzxUIFlank1
+	check(b1.attributes.unit == "party1" and b1.attributes["*type1"] == "target" and b1.unitWatch,
+		"member buttons: party1, left-click targets, shown only while they're there")
+	check(b1.attributes["shift-type1"] == "spell" and b1.attributes["shift-spell1"] == "Healing Wave",
+		"click-casting works on the flanks")
+	local face1, face3 = b1.allPointsOf, StzxUIFlank3.allPointsOf
+	local function Texts(face)
+		local t = {}
+		for _, r in ipairs(face.childList or {}) do if r.kind == "FontString" then t[#t + 1] = r.text end end
+		return table.concat(t, "|")
+	end
+	check(face1.shown and Texts(face1) == "LIALA|75%", "party1 on the left: name and percent")
+	check(face3.shown and Texts(face3) == "GORR|DEAD", "party3 on the right: DEAD")
+	check(not StzxUIFlank2.allPointsOf.shown, "an empty slot stays hidden")
+	local bar1
+	for _, c in ipairs(face1.childList or {}) do if c.kind == "StatusBar" then bar1 = c end end
+	check(bar1.value == 300 and bar1.max == 400 and bar1.heal.value == 50, "health bar, with the incoming heal stretch")
+	local dot
+	for _, r in ipairs(face1.childList or {}) do if r.kind == "Texture" and r.w == 7 then dot = r end end
+	check(dot and dot.shown, "red dot: something is attacking them")
+	rangeOf.party1 = { false, true }
+	unitState.party1.hp = 100
+	Fire("UNIT_HEALTH", "party1")
+	check(Texts(face1) == "LIALA|25%" and face1.alpha == 0.45, "updates live; fades out of range")
+	rangeOf.party1 = nil
+	log.settings.STZXUI_GROUPCLICK_SHIFT1:SetValue("Lesser Healing Wave")
+	check(b1.attributes["shift-spell1"] == "Lesser Healing Wave", "changing click-casting reaches the flanks")
+	group.kind, group.units = "raid", { "party1", "party3" }
+	Fire("GROUP_ROSTER_UPDATE")
+	check(not face1.shown, "in a raid the flanks step aside")
+	group.kind, group.units = nil, {}
+	units.party1, unitState.party1, units.party3, unitState.party3 = nil, nil, nil, nil
+	Fire("GROUP_ROSTER_UPDATE")
+	StzxUI:SetTestMode(true)
+	check(face1.shown and Texts(face1) == "CORKY|92%" and Texts(StzxUIFlank4.allPointsOf) == "THISTLE|DEAD",
+		"test frames: four sample members")
+	StzxUI:SetTestMode(false)
+	check(not face1.shown, "...gone again")
+
+	-- Without a HUD style, Flanks falls back to the classic party frames.
+	saved.hudStyle = "CLASSIC"
+	Reload()
+	check(StzxUIPartyHeader and StzxUI.movers.PartyFrames, "no HUD: the classic party frames instead")
+	GF = StzxUIDB.profiles.Default.modules.GroupFrames
+	GF.party.look = "CLASSIC"
+	GF.clickCast.shift1 = ""
+	UnitThreatSituation, UnitGetIncomingHeals = nil, nil
+
+	---------------------------------------------------------------------------
+	-- Swing timer
+	---------------------------------------------------------------------------
+	Reload()
+	local ST = StzxUI:GetModule("SwingTimer")
+	check(ST.enabled and StzxUI.movers.SwingTimer and StzxUI.movers.SwingTimer.category == "Helpers",
+		"swing timer: on, movable under Helpers")
+	check(log.settings.STZXUI_SWINGTIMER_ENABLED, "swing timer settings on the Combat page")
+	check(extra.swingRangeChecks and extra.swingRangeChecks[0], "asks the game for range updates")
+	local holder = StzxUISwingTimer
+	check(not holder.shown, "nothing shows before you swing")
+	Fire("PLAYER_SWING", 2.6, 0)
+	local main, off = ST.rows[1], ST.rows[2]
+	check(holder.shown and main.shown and not off.shown, "a main-hand swing: one line")
+	check(main.label.text == "MAIN HAND" and main.time.text == "2.6", "label and time to the next swing")
+	now = now + 1.3
+	ST.Paint()
+	check(main.time.text == "1.3" and math.abs(main.fill.w - 120) < 0.01, "half way: the line is half full")
+	Fire("PLAYER_SWING", SECRET, 1)
+	check(not off.shown, "a secret swing time and no off-hand weapon: no line")
+	extra.speeds = { 2.6, 1.8 }
+	Fire("PLAYER_SWING", SECRET, 1)
+	check(off.shown and off.time.text == "1.8", "a secret swing time falls back to the off hand's own speed")
+	extra.currentSpell = "Spell 78"
+	unitState.player.class = "WARRIOR"
+	Fire("ACTIONBAR_UPDATE_STATE")
+	check(main.label.text == "SPELL 78" and main.fill.vertex[1] == 0.92, "a queued Heroic Strike: its name, warm red line")
+	extra.currentSpell = nil
+	unitState.player.class = "SHAMAN"
+	Fire("ACTIONBAR_UPDATE_STATE")
+	Fire("PLAYER_SWING_RANGE_UPDATE", 0, false, true)
+	check(main.time.color[1] == 1 and main.time.color[2] == 0.35, "out of reach: the time turns red")
+	Fire("PLAYER_SWING_RANGE_UPDATE", 0, true, true)
+	now = now + 5
+	ST.Paint()
+	check(not holder.shown, "after the swing (and a moment's grace) it's gone")
+	log.settings.STZXUI_SWINGTIMER_OFFHAND:SetValue(false)
+	Fire("PLAYER_SWING", 1.8, 1)
+	check(not holder.shown, "off hand switched off: no line")
+	log.settings.STZXUI_SWINGTIMER_OFFHAND:SetValue(true)
+	StzxUI:SetTestMode(true)
+	check(main.shown and off.shown and ST.rows[3].shown, "test frames: three sample lines")
+	StzxUI:SetTestMode(false)
+	extra.speeds = nil
 end)()
 
 io.write(("%d passed, %d failed\n"):format(passes, failures))

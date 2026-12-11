@@ -64,7 +64,7 @@ local HUD_UNITS = { player = true, target = true }
 local UnitFrames = StzxUI:NewModule("UnitFrames", ADDON_NAME, {
 	hideBlizzard = true,   -- hide Blizzard's frames where StzxUI shows its own
 	healthColour = "CLASS", -- "CLASS" (class / reaction colour) or "GREEN"
-	hudStyle = "CLASSIC",  -- "CLASSIC" (the frames) or a HUD style: "ARCS", "BRACKETS", "SLAB"
+	hudStyle = "CLASSIC",  -- "CLASSIC" (the frames) or a HUD style: "ARCS", "BRACKETS", "SLAB", "HAIRLINE"
 	hud = HUD.DEFAULTS,
 	player = FRAME_DEFAULTS,
 	target = FRAME_DEFAULTS,
@@ -181,7 +181,7 @@ end
 local function AddHUDOptions(page)
 	local owner = { name = "UnitFramesHUD", db = UnitFrames.db.hud, defaults = HUD.DEFAULTS }
 	local function Relayout() HUD.Layout() end
-	StzxUI:AddHeader(page, "HUD styles (Arcs, Brackets, Slab)",
+	StzxUI:AddHeader(page, "HUD styles (Arcs, Brackets, Slab, Hairline)",
 		"These apply while Frame style is set to a HUD style.")
 	StzxUI:AddDropdown(page, owner, "weight", "Weight", "How thick the arcs and bars are.", HUD.WEIGHTS, Relayout)
 	StzxUI:AddSlider(page, owner, "spread", "Distance from the middle",
@@ -224,7 +224,7 @@ function UnitFrames:OnInitialize()
 		"Class colour for players and friendly/neutral/hostile colours for others, or always green.",
 		{ { "CLASS", "Class and reaction" }, { "GREEN", "Green" } }, RefreshAll)
 	StzxUI:AddDropdown(page, self, "hudStyle", "Frame style",
-		"Classic: StzxUI's player and target frames. Arcs, Brackets and Slab: a bold HUD for you and your "
+		"Classic: StzxUI's player and target frames. Arcs, Brackets, Slab and Hairline: a HUD for you and your "
 		.. "target instead (focus, target of target, pet and the cast bars stay). Applies after a reload.",
 		HUD.STYLES, function() StzxUI:AskReload("The new frame style shows after a reload.") end)
 	StzxUI:AddButton(page, "Place the frames", "Move mode",
