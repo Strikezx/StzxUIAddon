@@ -150,6 +150,35 @@ function StzxUI:AddDropdown(page, owner, key, label, tooltip, choices, onChange)
 	return setting
 end
 
+-- Readable name for a binding string ("SHIFT-BUTTON4" -> "Shift-Mouse Button 4").
+function StzxUI.KeyText(key)
+	if not key or key == "" then return "None" end
+	if GetBindingText then
+		local ok, text = pcall(GetBindingText, key)
+		if ok and type(text) == "string" and text ~= "" then return text end
+	end
+	return key
+end
+
+-- A key binding option, saved as the game's binding string ("Z", "SHIFT-F",
+-- "BUTTON4", "" for none). StzxUI's window shows a key field: click it and
+-- press the key. Blizzard's panel can't take a key press for an addon
+-- setting, so it gets a button that opens StzxUI's window at `section`.
+function StzxUI:AddKeybind(page, owner, key, label, tooltip, onChange, section)
+	local setting = Settings.RegisterAddOnSetting(page, VariableName(owner, key), key, owner.db,
+		Settings.VarType.String, label, owner.defaults[key])
+	if onChange then
+		setting:SetValueChangedCallback(function(_, value) onChange(value) end)
+	end
+	local entry = pageOf[page]
+	local title = entry and entry.title
+	LayoutFor(page):AddInitializer(CreateSettingsButtonInitializer(label, "Set in StzxUI", function()
+		if title then StzxUI:ShowOptionsPage(title, section) end
+	end, tooltip, true))
+	self:NoteOption(page, { kind = "keybind", setting = setting, label = label, tooltip = tooltip })
+	return setting
+end
+
 -- One dropdown over several saved options, so a few related switches read as
 -- one pick (what's saved doesn't change). choices: { { value, label, apply =
 -- { key = value, ... } }, ... }; the shown choice is the first whose `apply`

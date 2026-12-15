@@ -54,12 +54,6 @@ local CLEAR_ICON = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
 -- circle, 3 diamond, 4 triangle, 5 moon, 6 square, 7 cross, 8 skull).
 local ORDER = { 1, 2, 3, 4, 8, 5, 6, 7 }
 
-local KEYS = {
-	{ "", "None" }, { "`", "` (backtick)" }, { "Z", "Z" }, { "X", "X" }, { "C", "C" }, { "V", "V" },
-	{ "T", "T" }, { "G", "G" }, { "H", "H" }, { "Y", "Y" },
-	{ "BUTTON3", "Middle mouse button" }, { "BUTTON4", "Mouse button 4" }, { "BUTTON5", "Mouse button 5" },
-}
-
 local wheel, opener
 local pending = false
 
@@ -188,8 +182,8 @@ function MarkerWheel:OnInitialize()
 		.. "middle X to clear it. Works in combat. The key does only this while the wheel is on.", "Marker Wheel")
 	local on = StzxUI:AddCheckbox(page, self, "enabled", "Enable", "Turn the marker wheel on.", MarkerWheel.Apply)
 	StzxUI:Sub(page, on)
-	StzxUI:AddDropdown(page, self, "key", "Key", "Pick a key you don't use for anything else.",
-		KEYS, MarkerWheel.Apply)
+	StzxUI:AddKeybind(page, self, "key", "Key", "Click, then press the key to hold (Shift, Ctrl or Alt combos work).",
+		MarkerWheel.Apply, "Marker Wheel")
 	StzxUI:AddSlider(page, self, "size", "Size", "Wheel size.", 0.6, 1.6, 0.1,
 		function(value) return ("%d%%"):format(math.floor(value * 100 + 0.5)) end, MarkerWheel.Apply)
 	StzxUI:EndSub(page)

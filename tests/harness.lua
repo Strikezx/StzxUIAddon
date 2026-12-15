@@ -4050,6 +4050,41 @@ if DialogShown() then StzxUIDialog:Hide() end
 RowFor("Enable").check:SetChecked(true)
 Script(RowFor("Enable").check, "OnClick")
 if DialogShown() then StzxUIDialog:Hide() end
+
+-- Key fields: click, then press the key (the marker wheel's Key).
+StzxUI:ShowOptionsPage("Combat", "Marker Wheel")
+local keyRow = RowFor("Key")
+check(keyRow and keyRow.item.kind == "keybind" and keyRow.button.label.text == "None", "Marker wheel: a key field, not a dropdown")
+local keyField = keyRow.button
+Script(keyField, "OnMouseDown", "LeftButton")
+check(keyField.listening and keyField.keyboard and keyField.propagate == false
+	and keyField.label.text:find("Press a key"), "click it: it listens for a key")
+Script(keyField, "OnKeyDown", "LSHIFT")
+check(keyField.listening, "...a modifier alone waits for the key itself")
+local oldAction = GetBindingAction
+function GetBindingAction(key) if key == "SHIFT-F" then return "TOGGLEAUTORUN" end return "" end
+log.prints = {}
+shiftDown = true
+Script(keyField, "OnKeyDown", "F")
+shiftDown = false
+GetBindingAction = oldAction
+local mwdb = StzxUIDB.profiles.Default.modules.MarkerWheel
+check(mwdb.key == "SHIFT-F" and not keyField.listening and keyField.label.text == "SHIFT-F",
+	"Shift + F: saved as the game's SHIFT-F")
+check(table.concat(log.prints, " "):find("also bound to TOGGLEAUTORUN"), "...and you're told what else that key did")
+Script(keyField, "OnMouseDown", "LeftButton")
+Script(keyField, "OnMouseDown", "Button4")
+check(mwdb.key == "BUTTON4", "side mouse button 4 works")
+Script(keyField, "OnMouseDown", "LeftButton")
+Script(keyField, "OnKeyDown", "ESCAPE")
+check(mwdb.key == "BUTTON4" and not keyField.listening and not keyField.keyboard, "Escape cancels")
+Script(keyField, "OnMouseDown", "RightButton")
+check(mwdb.key == "" and keyField.label.text == "None", "right-click clears")
+inCombat = true; log.prints = {}
+Script(keyField, "OnMouseDown", "LeftButton")
+check(not keyField.listening and lastPrint():find("combat"), "no listening in a fight")
+inCombat = false
+StzxUI:ShowOptionsPage("Unit Frames", "Target")
 check(RowFor("Combo points") and RowFor("Portrait"), "...and fly out again when it's on")
 -- Merged dropdown: Auras writes the old switches.
 local auras = RowFor("Auras")

@@ -448,6 +448,118 @@ function MAKERS.dropdown(content)
 	return row
 end
 
+-- A key field: shows the bound key; click it and press a key (with Shift,
+-- Ctrl or Alt if you like) to set it. Middle and side mouse buttons count.
+-- Escape or left-click cancels, right-click clears.
+local MODIFIER_KEYS = {
+	LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
+	LMETA = true, RMETA = true, UNKNOWN = true,
+}
+local MOUSE_KEYS = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
+
+-- The game's binding string for `key` with the modifiers held now ("ALT-CTRL-SHIFT-" order).
+local function WithModifiers(key)
+	local prefix = ""
+	if IsAltKeyDown and IsAltKeyDown() then prefix = prefix .. "ALT-" end
+	if IsControlKeyDown and IsControlKeyDown() then prefix = prefix .. "CTRL-" end
+	if IsShiftKeyDown and IsShiftKeyDown() then prefix = prefix .. "SHIFT-" end
+	return prefix .. key
+end
+
+-- Tell the player when the new key already does something in WoW: while the
+-- option is on, StzxUI's binding wins.
+local function WarnClash(item, key)
+	if key == "" or not GetBindingAction then return end
+	local action = GetBindingAction(key)
+	if not action or action == "" or action:find("StzxUI") then return end
+	local name = GetBindingName and GetBindingName(action) or action
+	StzxUI:Print(("%s: %s is also bound to %s. StzxUI's %s takes it while it's on."):format(
+		item.label, StzxUI.KeyText(key), name, item.label:lower()))
+end
+
+function MAKERS.keybind(content)
+	local row = Row(content)
+	local button = CreateFrame("Button", nil, row)
+	button:SetSize(CONTROL_W, 26)
+	button:SetPoint("RIGHT", row, "RIGHT", -PAD, 0)
+	local bg = Sliced(button, "BACKGROUND", CARD, 8)
+	bg:SetAllPoints()
+	bg:SetVertexColor(FIELD_BG[1], FIELD_BG[2], FIELD_BG[3], FIELD_BG[4])
+	local edge = Sliced(button, "BORDER", EDGE, 8)
+	edge:SetAllPoints()
+	local hover = Sliced(button, "HIGHLIGHT", EDGE, 8)
+	hover:SetAllPoints()
+	hover:SetVertexColor(A.r, A.g, A.b, 0.9)
+	local text = Font(button, "GameFontHighlight", TEXT)
+	text:SetPoint("LEFT", 10, 0)
+	text:SetPoint("RIGHT", -10, 0)
+	text:SetJustifyH("CENTER")
+	text:SetWordWrap(false)
+	button.label = text
+
+	function button:Paint()
+		if self.listening then
+			edge:SetVertexColor(A.r, A.g, A.b, 1)
+			text:SetText("Press a key (Esc cancels)")
+			text:SetTextColor(A.r, A.g, A.b)
+		else
+			edge:SetVertexColor(1, 1, 1, 0.12)
+			local value = row.item and row.item.setting:GetValue() or ""
+			text:SetText(StzxUI.KeyText(value))
+			text:SetTextColor(TEXT[1], TEXT[2], TEXT[3])
+		end
+	end
+	function button:Listen(on)
+		if on and InCombatLockdown() then
+			StzxUI:Print("Key bindings can't change in combat; try again after the fight.")
+			on = false
+		end
+		self.listening = on and true or false
+		self:EnableKeyboard(self.listening)
+		if self.listening then self:SetPropagateKeyboardInput(false) end
+		self:Paint()
+	end
+	function button:Choose(key)
+		local item = row.item
+		self:Listen(false)
+		if key ~= item.setting:GetValue() then
+			item.setting:SetValue(key)
+			WarnClash(item, key)
+		end
+		self:Paint()
+	end
+
+	button:SetScript("OnKeyDown", function(self, key)
+		if not self.listening then return end
+		if key == "ESCAPE" then self:Listen(false) return end
+		if MODIFIER_KEYS[key] then return end -- wait for the key itself
+		self:Choose(WithModifiers(key))
+	end)
+	button:SetScript("OnMouseDown", function(self, mouse)
+		if self.listening then
+			local key = MOUSE_KEYS[mouse]
+			if key then self:Choose(WithModifiers(key))
+			else self:Listen(false) end -- left or right button: cancel
+		elseif mouse == "LeftButton" then
+			self:Listen(true)
+		elseif mouse == "RightButton" then
+			self:Choose("")
+		end
+	end)
+	button:SetScript("OnHide", function(self) if self.listening then self:Listen(false) end end)
+	button:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(row.item.label)
+		GameTooltip:AddLine("Click, then press a key. Shift, Ctrl and Alt combinations, the middle mouse button "
+			.. "and mouse buttons 4 and 5 work.", 1, 1, 1, true)
+		GameTooltip:AddLine("Escape cancels. Right-click clears.", 0.7, 0.7, 0.7, true)
+		GameTooltip:Show()
+	end)
+	button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	row.button = button
+	return row
+end
+
 -- A slider: a thin track filled in the accent up to a round thumb, and the
 -- value in a small box beside it.
 function MAKERS.slider(content)
@@ -540,6 +652,8 @@ local function DrawItem(item, y, depth, first)
 		widget.button:SetText(item.buttonText)
 	elseif item.kind == "dropdown" then
 		widget.button:SetText(ChoiceLabel(item, item.setting:GetValue()))
+	elseif item.kind == "keybind" then
+		widget.button:Paint()
 	elseif item.kind == "slider" then
 		widget.slider:SetMinMaxValues(item.min, item.max)
 		widget.slider:SetValueStep(item.step or 1)
