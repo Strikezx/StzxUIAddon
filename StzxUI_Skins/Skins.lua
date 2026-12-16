@@ -27,6 +27,8 @@ local Skins = StzxUI:NewModule("Skins", ADDON_NAME, {
 	tracker = true,      -- Blizzard's quest tracker headers
 	textColour = "WHITE", -- quest, gossip, book and letter text: WHITE, LIGHT (grey), ACCENT, BLIZZARD (its brown)
 	textSize = 15,        -- that text's size (Blizzard's is about 13); titles 3 bigger
+	barColour = "CLASS",  -- Blizzard's skill, reputation and pet bars: CLASS (your class colour) or ACCENT
+	barStanding = true,   -- reputation bars keep Blizzard's standing colours (red hostile ... green friendly)
 	skip = {},           -- window name -> true: keep Blizzard's look
 }, {
 	title = "Skins",
@@ -139,6 +141,7 @@ local function ApplyLook()
 	Skin.SetLevel(Skins.db.level)
 	Skin.SetColourMode(Skins.db.colour)
 	Skin.SetOpacity(Skins.db.opacity / 100)
+	Skin.SetBarColour(Skins.db.barColour, Skins.db.barStanding)
 	Skins.ColourZygor()
 end
 
@@ -158,6 +161,12 @@ function Skins:OnInitialize()
 		{ { "ACCENT", "StzxUI accent" }, { "CLASS", "Class colour" }, { "BLACK", "Black" } }, ApplyLook)
 	StzxUI:AddSlider(page, self, "opacity", "Background", "Window background opacity.",
 		60, 100, 2, function(value) return ("%d%%"):format(value) end, ApplyLook)
+	StzxUI:AddDropdown(page, self, "barColour", "Bar colour",
+		"Fill of the bars in the Skills window, reputation and pet experience.",
+		{ { "CLASS", "Class colour" }, { "ACCENT", "StzxUI accent" } }, ApplyLook)
+	StzxUI:AddCheckbox(page, self, "barStanding", "Reputation by standing",
+		"Reputation bars keep their standing colours: red hostile, yellow neutral, green friendly. Off: bar colour.",
+		ApplyLook)
 	StzxUI:AddCheckbox(page, self, "controls", "Flat controls",
 		"Flatten buttons and scrollbars inside windows. Needs a reload.",
 		function() StzxUI:AskReload("Buttons and scrollbars change after a reload.") end)

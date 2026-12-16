@@ -3810,6 +3810,55 @@ log.settings.STZXUI_SKINS_OPACITY:SetValue(60)
 check(winFill.colour[4] == 0.6, "background opacity")
 log.settings.STZXUI_SKINS_COLOUR:SetValue("ACCENT")
 log.settings.STZXUI_SKINS_OPACITY:SetValue(92)
+-- Blizzard's coloured bars (Skills window, reputation, pet experience): the
+-- fill is its own texture in a coloured picture Blizzard sets on each refresh.
+;(function()
+	local function ColouredBar(kind, parent)
+		local bar = NewFrame(kind, nil, parent)
+		bar:SetSize(160, 29)
+		bar.FillArea = NewFrame("Frame", nil, bar)
+		bar.track = bar:CreateTexture(nil, "BACKGROUND")
+		bar.Fill = bar:CreateTexture(nil, "BORDER")
+		bar.Mask = NewFrame("MaskTexture", nil, bar)
+		bar.Fill.masks = { bar.Mask }
+		bar.Text = bar:CreateFontString()
+		function bar:SetFillPercent(p) self.Fill.w = p * 148 end
+		function bar:SetFillTextureByColorType(t) self.Fill.texture = "atlas-" .. t; self.Fill.h = 15 end
+		function bar:UpdateBarColor(c) self.Fill:SetVertexColor(c.r, c.g, c.b) end
+		return bar
+	end
+	local panel = NewFrame("Frame", nil, UIParent)
+	local row = NewFrame("Frame", nil, panel)
+	local skill = ColouredBar("StatusBar", row)
+	local rep = ColouredBar("Frame", row)
+	local pet = ColouredBar("Frame", row)
+	unitState.player = { class = "DRUID" }
+	StzxUI.Skin.Controls(panel)
+	check(skill.track.alpha == 0 and rep.track.alpha == 0, "coloured bars: Blizzard's rounded track hidden")
+	check(skill.Fill.alpha ~= 0 and rep.Fill.alpha ~= 0, "...but the fill itself is kept (it shows progress)")
+	check(skill.Fill.removedMask == skill.Mask, "...without its rounded mask")
+	-- Skills: Blizzard's refresh sets the blue picture, then tints it white.
+	skill:SetFillTextureByColorType(3); skill:UpdateBarColor(CreateColor(1, 1, 1)); skill:SetFillPercent(0.24)
+	check(skill.Fill.texture == "Interface\\Buttons\\WHITE8x8", "skill bar: flat fill after Blizzard's refresh")
+	check(math.abs(skill.Fill.vertex[1] - 0.75) < 0.01 and math.abs(skill.Fill.vertex[2] - 0.49 * 0.75) < 0.01,
+		"skill bar in a deeper shade of my class colour, not white")
+	check(skill.Fill.w == 0.24 * 148, "...still filled to the skill's progress")
+	-- Reputation keeps its standing colour (setting on by default).
+	rep:SetFillTextureByColorType(4); rep:UpdateBarColor(CreateColor(0.8, 0.13, 0.13))
+	check(rep.Fill.vertex[1] == 0.8 and rep.Fill.vertex[2] == 0.13, "reputation bar keeps its standing colour")
+	log.settings.STZXUI_SKINS_BARSTANDING:SetValue(false)
+	check(math.abs(rep.Fill.vertex[1] - 0.75) < 0.01, "...or takes the bar colour with the setting off")
+	log.settings.STZXUI_SKINS_BARSTANDING:SetValue(true)
+	check(rep.Fill.vertex[1] == 0.8, "...and back")
+	-- Pet experience: only a green picture, no tint: the bar colour.
+	pet:SetFillTextureByColorType(2)
+	check(math.abs(pet.Fill.vertex[1] - 0.75) < 0.01 and pet.Fill.texture == "Interface\\Buttons\\WHITE8x8",
+		"pet experience bar in the bar colour too")
+	log.settings.STZXUI_SKINS_BARCOLOUR:SetValue("ACCENT")
+	local A = StzxUI.ACCENT
+	check(math.abs(skill.Fill.vertex[3] - A.b * 0.75) < 0.01, "bar colour can be the StzxUI accent")
+	log.settings.STZXUI_SKINS_BARCOLOUR:SetValue("CLASS")
+end)()
 unitState.player = savedPlayer
 -- Zygor builds its window late; StzxUI waits for it, then re-colours it after each of Zygor's skin passes.
 local zborder = NewFrame("Frame")

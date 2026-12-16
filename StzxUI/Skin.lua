@@ -50,6 +50,9 @@ local PaintSideTab -- defined with the side tabs, below
 local washes = setmetatable({}, { __mode = "k" })   -- StzxUI button -> its accent wash texture
 local PaintWash -- defined with StzxUI's own buttons, below
 local mode, opacity = "ACCENT", 0.92
+local barMode, barKeepOwn = "CLASS", true -- Blizzard's coloured bars: CLASS or ACCENT; keep reputation colours
+local colouredBars = setmetatable({}, { __mode = "k" }) -- bar -> the colour Blizzard last gave it (or true)
+local PaintColouredBar -- defined with the bars, below
 local level = "FULL" -- FULL: everything inside windows too; FRAMES: window frames, tabs, buttons only
 
 ---------------------------------------------------------------------------
@@ -89,6 +92,7 @@ function Skin.Refresh()
 	for tab in pairs(tabs) do Skin.PaintTab(tab) end
 	for tab in pairs(sideTabs) do PaintSideTab(tab) end
 	for _, wash in pairs(washes) do PaintWash(wash) end
+	for bar in pairs(colouredBars) do PaintColouredBar(bar) end
 end
 
 -- One backdrop's edge in a colour of its own (e.g. a tooltip in its item's
@@ -102,6 +106,32 @@ end
 
 function Skin.SetColourMode(newMode) mode = newMode or "ACCENT"; Skin.Refresh() end
 function Skin.SetLevel(newLevel) level = newLevel or "FULL" end
+-- Blizzard's coloured bars (skills, reputation, pet experience): "CLASS" or
+-- "ACCENT", and whether a bar Blizzard colours itself (reputation by
+-- standing) keeps that colour.
+function Skin.SetBarColour(newMode, keepOwn)
+	barMode = newMode or "CLASS"
+	barKeepOwn = keepOwn ~= false
+	Skin.Refresh()
+end
+
+-- The fill colour for those bars: a slightly deeper shade of the class or
+-- accent colour, so the white numbers on top stay readable.
+local BAR_SHADE = 0.75
+function Skin.BarColour()
+	local r, g, b
+	if barMode == "CLASS" then
+		local _, class = UnitClass("player")
+		local c = class and C_ClassColor and C_ClassColor.GetClassColor(class)
+		if c then r, g, b = c.r, c.g, c.b end
+	end
+	if not r then
+		local A = StzxUI.ACCENT
+		r, g, b = A.r, A.g, A.b
+	end
+	return r * BAR_SHADE, g * BAR_SHADE, b * BAR_SHADE
+end
+
 function Skin.SetOpacity(value) opacity = math.max(0.3, math.min(1, value or 0.92)); Skin.Refresh() end
 function Skin.IsSkinned(frame) return skinned[frame] ~= nil end
 
@@ -522,6 +552,7 @@ end
 -- Blizzard's colour.
 function Skin.StatusBar(bar)
 	if skinned[bar] then return end
+	if Skin.IsColouredBar(bar) then return Skin.ColouredBar(bar) end
 	skinned[bar] = "bar"
 	local texture = bar:GetStatusBarTexture()
 	for _, region in ipairs({ bar:GetRegions() }) do
@@ -534,6 +565,72 @@ function Skin.StatusBar(bar)
 	bar:SetStatusBarTexture(FLAT)
 	if r then bar:SetStatusBarColor(r, g, b, a) end
 	Skin.Backdrop(bar, { edge = "soft", fill = { 0, 0, 0 }, alpha = 0.7 })
+end
+
+-- Blizzard's newer bar on Forever (ColoredProgressBarTemplate: the Skills
+-- window, reputation, pet experience). Whatever kind of frame it is, the
+-- fill is its own texture (bar.Fill) that Blizzard sizes with SetFillPercent,
+-- in a coloured picture (atlas) it sets again on every refresh. So StzxUI
+-- keeps that texture, and after each of Blizzard's refreshes swaps the
+-- picture for a flat fill in the bar colour (Skin.BarColour). A bar Blizzard
+-- tints itself (reputation, by standing) keeps its tint unless the setting
+-- says otherwise; plain white (skills) always takes the bar colour.
+function Skin.IsColouredBar(bar)
+	return bar.Fill ~= nil and bar.FillArea ~= nil and bar.SetFillPercent ~= nil
+end
+
+local BAR_HEIGHT = 17 -- tall enough to sit behind the numbers
+
+-- Blizzard's colours (ColorMixin) carry r, g, b.
+local function IsWhite(colour)
+	return (colour.r or 1) > 0.95 and (colour.g or 1) > 0.95 and (colour.b or 1) > 0.95
+end
+
+function PaintColouredBar(bar)
+	local fill = bar.Fill
+	local own = colouredBars[bar]
+	local r, g, b
+	if barKeepOwn and type(own) == "table" and own.r and not IsWhite(own) then
+		r, g, b = own.r, own.g, own.b
+	else
+		r, g, b = Skin.BarColour()
+	end
+	fill:SetTexture(FLAT)
+	fill:SetHeight(BAR_HEIGHT)
+	fill:SetVertexColor(r, g, b)
+end
+
+function Skin.ColouredBar(bar)
+	if skinned[bar] then return end
+	skinned[bar] = "bar"
+	local fill = bar.Fill
+	-- Blizzard's rounded track and the rounded mask on the fill go.
+	for _, region in ipairs({ bar:GetRegions() }) do
+		if region ~= fill and region:GetObjectType() == "Texture" then Hide(region) end
+	end
+	if bar.Mask and fill.RemoveMaskTexture then fill:RemoveMaskTexture(bar.Mask) end
+	-- A dark track the height of the fill, across the fill area, with a thin edge.
+	local track = OwnFrame(bar)
+	track:SetPoint("LEFT", bar.FillArea, "LEFT")
+	track:SetPoint("RIGHT", bar.FillArea, "RIGHT")
+	track:SetHeight(BAR_HEIGHT)
+	local back = Fill(bar, "BACKGROUND", -8, { 0, 0, 0 }, 0.7)
+	back:SetAllPoints(track)
+	Edges(bar, track, "soft")
+	-- White numbers get a black shadow, readable on any colour.
+	if bar.Text and bar.Text.SetShadowColor then
+		bar.Text:SetShadowColor(0, 0, 0, 1)
+		bar.Text:SetShadowOffset(1, -1)
+	end
+	colouredBars[bar] = true
+	hooksecurefunc(bar, "SetFillTextureByColorType", PaintColouredBar)
+	if bar.UpdateBarColor then
+		hooksecurefunc(bar, "UpdateBarColor", function(self, colour)
+			colouredBars[self] = colour or true
+			PaintColouredBar(self)
+		end)
+	end
+	PaintColouredBar(bar)
 end
 
 -- A checkbox: a flat box with a square of the skin colour when ticked.
@@ -651,7 +748,7 @@ function Skin.Controls(frame, depth, root)
 				Skin.Controls(child, depth - 1, root)
 			elseif level ~= "FULL" then
 				Skin.Controls(child, depth - 1, root)
-			elseif kind == "StatusBar" then
+			elseif kind == "StatusBar" or Skin.IsColouredBar(child) then
 				Skin.StatusBar(child)
 			elseif kind == "CheckButton" then
 				Skin.CheckBox(child)
