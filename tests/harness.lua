@@ -1247,6 +1247,40 @@ Script(statsHolder.overlay, "OnKeyDown", "W")
 check(statsHolder.overlay.propagate == true, "other keys pass through")
 Script(statsHolder.overlay, "OnLeave")
 check(not statsHolder.overlay.keyboard, "keys released when the mouse leaves")
+
+-- The hover tip: side picked by the "Tips" button, hidden while dragging.
+do
+	local tipOwner
+	local oldSetOwner = GameTooltip.SetOwner
+	GameTooltip.SetOwner = function(self, owner) tipOwner = owner end
+	local box = statsHolder.overlay
+	check(StzxUIMoveToolbar.tipButton.text:find("Above", 1, true), "Tips button starts on Above")
+	GameTooltip:Hide(); Script(box, "OnEnter")
+	check(GameTooltip.shown and tipOwner == box and GameTooltip:GetPoint() == "BOTTOM", "tip shows above the box")
+	Script(box, "OnDragStart")
+	check(not GameTooltip.shown, "tip hides as the drag starts")
+	Script(box, "OnEnter")
+	check(not GameTooltip.shown, "...and stays hidden while dragging")
+	Script(box, "OnDragStop"); Script(box, "OnLeave")
+	StzxUIMoveToolbar.tipButton:Click()
+	check(StzxUIDB.core.moveTips == "BOTTOM" and StzxUIMoveToolbar.tipButton.text:find("Below", 1, true),
+		"Tips button steps to Below")
+	Script(box, "OnEnter")
+	check(GameTooltip.shown and GameTooltip:GetPoint() == "TOP", "tip shows below the box")
+	Script(box, "OnLeave")
+	StzxUIMoveToolbar.tipButton:Click(); StzxUIMoveToolbar.tipButton:Click()
+	Script(box, "OnEnter")
+	check(GameTooltip:GetPoint() == "LEFT", "Right puts the tip to the right of the box")
+	Script(box, "OnLeave")
+	StzxUIMoveToolbar.tipButton:Click()
+	check(StzxUIDB.core.moveTips == "OFF", "...then Off")
+	GameTooltip:Hide(); Script(box, "OnEnter")
+	check(not GameTooltip.shown and box.keyboard, "Off: no tip, arrow keys still work")
+	Script(box, "OnLeave")
+	StzxUIMoveToolbar.tipButton:Click()
+	check(StzxUIDB.core.moveTips == "TOP", "...and round to Above")
+	GameTooltip.SetOwner = oldSetOwner
+end
 Script(statsHolder.overlay, "OnClick", "RightButton")
 check(StzxUI.profile.positions.InfoStats == nil and statsHolder:GetTop() == SCREEN_H - 8, "right-click resets one frame")
 

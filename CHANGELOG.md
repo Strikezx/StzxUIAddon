@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- Move mode: the help tip that pops up over a box now **hides while you drag**, so it no longer covers the spot you're aiming for. A **Tips** button on the move-mode toolbar (bottom right) picks where it sits when you hover: Above, Below, Left, Right or Off; the same choice is on Moving Frames > Move mode as **Help tips**.
 - Marker wheel: the **Key** is now a key field instead of a short dropdown. Click it and press any key or combination (Shift, Ctrl or Alt + key, the middle mouse button, mouse buttons 4 and 5). Escape cancels, right-click clears. If the key already does something in WoW, chat says what the wheel covers while it's on. Blizzard's Options > AddOns page has a button that opens StzxUI's window there.
 - **HUD styles are now two real unit frames**, like Blizzard's player and target frames: **HUD: you** and **HUD: target**. Each moves and scales on its own in move mode. Left-click targets, right-click opens the unit menu (set focus, raid marker, PvP, loot options and so on), hover shows the tooltip; it all works in fights. The target frame shows only while you have a target (always while test frames are on, so you can place it). A HUD you'd already placed is split where its two sides were.
 - HUD: **status icons** by the name, as on Blizzard's frames: raid marker, group leader and PvP flag, plus combat or resting by yours (a setting).

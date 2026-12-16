@@ -6,6 +6,9 @@
 --   Mouse wheel        make the frame bigger or smaller
 --   Right-click        put that frame back where it started, at normal size
 --   Arrow keys         nudge 1 unit (Shift: one grid step) while hovering a box
+-- Hovering a box shows a help tip beside it: above, below, left, right or
+-- off (toolbar "Tips" button, or the Moving Frames page). It always hides
+-- while a box is being dragged, so it never covers the spot you're aiming at.
 -- The toolbar's "Show" row hides whole groups of boxes (e.g. Info).
 -- Combat closes move mode straight away.
 
@@ -20,6 +23,58 @@ local gridLines = {}
 ---------------------------------------------------------------------------
 
 local ARROWS = { UP = { 0, 1 }, DOWN = { 0, -1 }, LEFT = { -1, 0 }, RIGHT = { 1, 0 } }
+
+-- Where the help tip sits: the tip's point, the box's point, x, y.
+local TIP_SIDES = {
+	TOP = { "BOTTOM", "TOP", 0, 6 },
+	BOTTOM = { "TOP", "BOTTOM", 0, -6 },
+	LEFT = { "RIGHT", "LEFT", -6, 0 },
+	RIGHT = { "LEFT", "RIGHT", 6, 0 },
+}
+-- Choices for the setting and the toolbar button, in the order the button steps through.
+StzxUI.MOVE_TIP_CHOICES = {
+	{ "TOP", "Above" },
+	{ "BOTTOM", "Below" },
+	{ "LEFT", "Left" },
+	{ "RIGHT", "Right" },
+	{ "OFF", "Off" },
+}
+
+function StzxUI.MoveTipName(value)
+	for _, choice in ipairs(StzxUI.MOVE_TIP_CHOICES) do
+		if choice[1] == value then return choice[2] end
+	end
+	return "Above"
+end
+
+-- The next choice after `value`, wrapping round (Off -> Above).
+function StzxUI.NextMoveTip(value)
+	local list = StzxUI.MOVE_TIP_CHOICES
+	for i, choice in ipairs(list) do
+		if choice[1] == value then return list[i % #list + 1][1] end
+	end
+	return list[1][1]
+end
+
+-- Show the help tip for one box, on the chosen side (nothing if "Off" or
+-- while the box is being dragged).
+local function ShowMoverTip(box, holder)
+	local side = TIP_SIDES[StzxUI.db.core.moveTips or "TOP"]
+	if not side or box.dragging then return end
+	GameTooltip:SetOwner(box, "ANCHOR_NONE")
+	GameTooltip:ClearAllPoints()
+	GameTooltip:SetPoint(side[1], box, side[2], side[3], side[4])
+	GameTooltip:AddLine(holder.label, A.r, A.g, A.b)
+	GameTooltip:AddLine("Drag to move. Shift-drag: no snapping.", 1, 1, 1)
+	GameTooltip:AddLine("Arrow keys: nudge. Right-click: reset.", 1, 1, 1)
+	if holder.scalable then
+		GameTooltip:AddLine("Mouse wheel: bigger or smaller.", 1, 1, 1)
+	end
+	if holder.widthWheel then
+		GameTooltip:AddLine("Ctrl + mouse wheel: wider or narrower.", 1, 1, 1)
+	end
+	GameTooltip:Show()
+end
 
 function StzxUI:BuildMoverOverlay(holder)
 	local box = CreateFrame("Button", nil, holder)
@@ -62,8 +117,14 @@ function StzxUI:BuildMoverOverlay(holder)
 
 	box:RegisterForDrag("LeftButton")
 	box:RegisterForClicks("RightButtonUp")
-	box:SetScript("OnDragStart", function() holder:StartMoving() end)
+	box:SetScript("OnDragStart", function()
+		-- The tip would ride along with the box and hide where it's going.
+		box.dragging = true
+		GameTooltip:Hide()
+		holder:StartMoving()
+	end)
 	box:SetScript("OnDragStop", function()
+		box.dragging = nil -- the tip stays away until the mouse comes back to a box
 		holder:StopMovingOrSizing()
 		StzxUI:SaveMoverPosition(holder, IsShiftKeyDown())
 	end)
@@ -90,17 +151,7 @@ function StzxUI:BuildMoverOverlay(holder)
 		button.fill:SetColorTexture(A.r, A.g, A.b, 0.45)
 		button:EnableKeyboard(true)
 		button:SetPropagateKeyboardInput(true) -- only arrow keys are kept back
-		GameTooltip:SetOwner(button, "ANCHOR_TOP")
-		GameTooltip:AddLine(holder.label, A.r, A.g, A.b)
-		GameTooltip:AddLine("Drag to move. Shift-drag: no snapping.", 1, 1, 1)
-		GameTooltip:AddLine("Arrow keys: nudge. Right-click: reset.", 1, 1, 1)
-		if holder.scalable then
-			GameTooltip:AddLine("Mouse wheel: bigger or smaller.", 1, 1, 1)
-		end
-		if holder.widthWheel then
-			GameTooltip:AddLine("Ctrl + mouse wheel: wider or narrower.", 1, 1, 1)
-		end
-		GameTooltip:Show()
+		ShowMoverTip(button, holder)
 	end)
 	box:SetScript("OnLeave", function(button)
 		button.fill:SetColorTexture(A.r, A.g, A.b, 0.25)
@@ -347,6 +398,21 @@ local function BuildToolbar()
 	end)
 	bar.gridButton = gridButton
 
+	-- Where the help tip sits when you hover a box; each click steps
+	-- Above > Below > Left > Right > Off.
+	local tipButton = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+	tipButton:SetSize(110, 22)
+	tipButton:SetPoint("BOTTOMRIGHT", -10, 10)
+	StzxUI.Skin.StzxButton(tipButton)
+	tipButton.Refresh = function(self)
+		self:SetText("Tips: " .. StzxUI.MoveTipName(StzxUI.db.core.moveTips))
+	end
+	tipButton:SetScript("OnClick", function(self)
+		StzxUI.db.core.moveTips = StzxUI.NextMoveTip(StzxUI.db.core.moveTips)
+		self:Refresh()
+	end)
+	bar.tipButton = tipButton
+
 	-- Escape closes move mode.
 	bar:SetScript("OnHide", function()
 		if StzxUI.moveMode then StzxUI:ExitMoveMode() end
@@ -411,6 +477,7 @@ function StzxUI:EnterMoveMode()
 	grid:Show()
 	toolbar.snap:SetChecked(self.db.core.snapToGrid and true or false)
 	toolbar.snapFrames:SetChecked(self.db.core.snapToFrames and true or false)
+	toolbar.tipButton:Refresh()
 	local hasTests = next(self.testModes) ~= nil
 	toolbar.test:SetShown(hasTests)
 	toolbar.test.label:SetShown(hasTests)

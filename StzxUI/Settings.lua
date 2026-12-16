@@ -396,6 +396,9 @@ function StzxUI:AddMoveModeOptions()
 		"Frames line up with nearby frames' edges and centres. Hold Shift to place freely.")
 	self:AddCheckbox(page, core, "withEditMode", "Open with Edit Mode",
 		"Edit Mode opens move mode too, sharing its grid and snapping to Blizzard's frames.")
+	self:AddDropdown(page, core, "moveTips", "Help tips",
+		"Where the help tip sits when you hover a box. It always hides while you drag.",
+		self.MOVE_TIP_CHOICES)
 	self:AddSlider(page, core, "gridSize", "Grid size",
 		"Spacing of move mode's grid.", 8, 64, 8,
 		function(value) return ("%d px"):format(value) end,

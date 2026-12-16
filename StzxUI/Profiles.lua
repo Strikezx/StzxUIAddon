@@ -4,7 +4,7 @@
 -- Profiles can be copied, reset, deleted, and shared as a text string.
 --
 -- Saved layout (StzxUIDB, account-wide):
---   core        = { chatMessages, accent, snapToGrid, snapToFrames, gridSize, hiddenCategories }
+--   core        = { chatMessages, accent, snapToGrid, snapToFrames, gridSize, moveTips, hiddenCategories }
 --                 (same on every character)
 --   profiles    = { [name] = { modules = {}, positions = {}, scales = {}, enabled = {} } }
 --   profileKeys = { ["Strikezx Kincrag - Realm"] = "Default" }
